@@ -8,18 +8,18 @@ class RouteSettings(BaseModel):
     page_home: str = "/"
     page_signin: str = "/signin"
     page_signup: str = "/signup"
-    page_first_sign_in: str = "/auth/account/first-sign-in"
-    page_set_password: str = "/auth/account/set-password"
+    page_first_sign_in: str = "/auth/first-sign-in"
+    page_set_password: str = "/auth/set-password"
 
     # API routes
     api_create_org: str = "/organization"
     api_verify_org: str = "/organization/verify"
-    api_request_code: str = "/auth/account/request-code"
-    api_verify_code: str = "/auth/account/verify-code"
-    api_set_password: str = "/auth/account/set-password"
-    api_login: str = "/auth/account/login"
-    api_logout: str = "/auth/account/logout"
-    api_me: str = "/auth/account/me"
+    api_request_code: str = "/auth/request-code"
+    api_verify_code: str = "/auth/verify-code"
+    api_set_password: str = "/auth/set-password"
+    api_login: str = "/auth/login"
+    api_logout: str = "/auth/logout"
+    api_me: str = "/account/me"
 
 
 class Settings(BaseSettings):
