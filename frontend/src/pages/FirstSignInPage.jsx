@@ -2,8 +2,10 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Layout from "../components/Layout";
 import { apiRequest } from "../api/client";
+import { useRoutes } from "../routesContext";
 
 export default function FirstSignInPage() {
+  const routes = useRoutes();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -16,11 +18,11 @@ export default function FirstSignInPage() {
     setBusy(true);
     setStatus(null);
     try {
-      const res = await apiRequest("/auth/account/request-code", {
+      const res = await apiRequest(routes.api_request_code, {
         method: "POST",
         body: { email: email.trim() },
       });
-      navigate("/auth/account/set-password", {
+      navigate(routes.page_set_password, {
         state: {
           flash:
             res.message ||
@@ -39,8 +41,8 @@ export default function FirstSignInPage() {
       title="First time signing in?"
       subtitle="Enter your work email to receive a verification code."
       links={[
-        ["/", "Home"],
-        ["/signin", "Back to sign in"],
+        [routes.page_home, "Home"],
+        [routes.page_signin, "Back to sign in"],
       ]}
     >
       <form onSubmit={handleSubmit}>

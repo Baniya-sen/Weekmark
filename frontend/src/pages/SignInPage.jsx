@@ -3,8 +3,10 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import Layout from "../components/Layout";
 import PasswordField from "../components/PasswordField";
 import { apiRequest, safeRedirectPath } from "../api/client";
+import { useRoutes } from "../routesContext";
 
 export default function SignInPage() {
+  const routes = useRoutes();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -23,12 +25,12 @@ export default function SignInPage() {
     setBusy(true);
     setStatus(null);
     try {
-      const res = await apiRequest("/auth/account/login", {
+      const res = await apiRequest(routes.api_login, {
         method: "POST",
         body: { email: email.trim(), password },
       });
       setPassword("");
-      const next = safeRedirectPath(res.next || searchParams.get("next"), "/");
+      const next = safeRedirectPath(res.next || searchParams.get("next"), routes.page_home);
       navigate(next, { replace: true, state: { flash: "You’re signed in." } });
     } catch (err) {
       setStatus({ text: err.message, ok: false });
@@ -42,9 +44,9 @@ export default function SignInPage() {
       title="Sign in"
       subtitle="Welcome back."
       links={[
-        ["/", "Home"],
-        ["/auth/account/first-sign-in", "First time signing in?"],
-        ["/signup", "Set up a company"],
+        [routes.page_home, "Home"],
+        [routes.page_first_sign_in, "First time signing in?"],
+        [routes.page_signup, "Set up a company"],
       ]}
     >
       <form onSubmit={handleSubmit}>

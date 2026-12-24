@@ -2,8 +2,10 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Layout from "../components/Layout";
 import { apiRequest } from "../api/client";
+import { useRoutes } from "../routesContext";
 
 export default function EmployerSetupPage() {
+  const routes = useRoutes();
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [registeredEmail, setRegisteredEmail] = useState("");
@@ -18,7 +20,7 @@ export default function EmployerSetupPage() {
     setBusy(true);
     setStatus(null);
     try {
-      await apiRequest("/organization", {
+      await apiRequest(routes.api_create_org, {
         method: "POST",
         body: {
           name: name.trim(),
@@ -26,7 +28,7 @@ export default function EmployerSetupPage() {
           industry: industry.trim() || null,
         },
       });
-      navigate("/auth/account/set-password", {
+      navigate(routes.page_set_password, {
         state: { flash: "Company set up. Check your email for the code." },
       });
     } catch (err) {
@@ -41,8 +43,8 @@ export default function EmployerSetupPage() {
       title="Set up your company"
       subtitle="Use your work email. Its domain becomes your organization’s domain."
       links={[
-        ["/", "Home"],
-        ["/signin", "Sign in instead"],
+        [routes.page_home, "Home"],
+        [routes.page_signin, "Sign in instead"],
       ]}
     >
       <form onSubmit={handleSubmit}>

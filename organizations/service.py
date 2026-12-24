@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from auth.models import EmailVerification
 from auth.schema import CodeToken
 from auth.tokens import verify_token_hash
+from config import get_configs
 from jobs.queue import enqueue
 from organizations import models, schema
 from organizations import exception
@@ -59,6 +60,7 @@ def create_organization(db: Session, data: schema.CreateOrganization) -> models.
                 status="invited"
             )
         )
+        set_pw_path = get_configs().routes.page_set_password
         enqueue(
             db,
             kind="verify_org",
@@ -66,7 +68,7 @@ def create_organization(db: Session, data: schema.CreateOrganization) -> models.
             to_email=new_org.registered_email,
             subject="Verify your organisation",
             body="Your token: {token} OR open the link: "
-                 "http://127.0.0.1:8000/auth/account/set-password/?token={token}"
+                 f"http://127.0.0.1:8000{set_pw_path}?token={{token}}"
         )
         db.commit()
     except IntegrityError:

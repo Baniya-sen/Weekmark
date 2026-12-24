@@ -3,8 +3,10 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import Layout from "../components/Layout";
 import PasswordField from "../components/PasswordField";
 import { apiRequest } from "../api/client";
+import { useRoutes } from "../routesContext";
 
 export default function SetPasswordPage() {
+  const routes = useRoutes();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -39,7 +41,7 @@ export default function SetPasswordPage() {
       setBusy(true);
       setStatus(null);
       try {
-        await apiRequest("/auth/account/verify-code", {
+        await apiRequest(routes.api_verify_code, {
           method: "POST",
           body: { token },
         });
@@ -65,13 +67,13 @@ export default function SetPasswordPage() {
     setBusy(true);
     setStatus(null);
     try {
-      await apiRequest("/auth/account/set-password", {
+      await apiRequest(routes.api_set_password, {
         method: "POST",
         body: { token, password },
       });
       setPassword("");
       setConfirm("");
-      navigate("/signin", {
+      navigate(routes.page_signin, {
         replace: true,
         state: { flash: "Password set. You can sign in now." },
       });
@@ -92,9 +94,9 @@ export default function SetPasswordPage() {
       title="Set your password"
       subtitle="Enter the code from your email. If it has expired, request a new one."
       links={[
-        ["/", "Home"],
-        ["/auth/account/first-sign-in", "Request a new code"],
-        ["/signin", "Back to sign in"],
+        [routes.page_home, "Home"],
+        [routes.page_first_sign_in, "Request a new code"],
+        [routes.page_signin, "Back to sign in"],
       ]}
     >
       <form onSubmit={handleSubmit}>

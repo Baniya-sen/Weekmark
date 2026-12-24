@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from auth import models, schema
 from auth.tokens import verify_token_hash
+from config import get_configs
 from employees import service as emp_services
 from organizations.models import Organizations
 from jobs.queue import enqueue
@@ -72,12 +73,13 @@ def request_code_to_verify(db: Session, email: str) -> None:
     ).first()
     if recent: return
 
+    set_pw_path = get_configs().routes.page_set_password
     enqueue(
         db,
         kind=kind,
         subject_id=subject_id,
         to_email=email,
         subject="Set Your Password",
-        body="Set your password: http://127.0.0.1:8000/auth/account/set-password/?token={token}",
+        body=f"Set your password: http://127.0.0.1:8000{set_pw_path}?token={{token}}",
     )
     db.commit()

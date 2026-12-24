@@ -1,14 +1,16 @@
 from fastapi import APIRouter, status, HTTPException, Response
 
 from auth.schema import CodeToken
+from config import get_configs
 from postgres import SessionDep
 from organizations import schema, service
 from organizations import exception
 
 router = APIRouter()
+routes = get_configs().routes
 
 
-@router.post("/organization", response_model=schema.ResponseOrganization, status_code=status.HTTP_201_CREATED)
+@router.post(routes.api_create_org, response_model=schema.ResponseOrganization, status_code=status.HTTP_201_CREATED)
 def add_org(org: schema.CreateOrganization, response: Response, db: SessionDep):
     try:
         created_org = service.create_organization(db, org)
@@ -22,7 +24,7 @@ def add_org(org: schema.CreateOrganization, response: Response, db: SessionDep):
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.post("/organization/verify", response_model=schema.MessageResponse, status_code=status.HTTP_200_OK)
+@router.post(routes.api_verify_org, response_model=schema.MessageResponse, status_code=status.HTTP_200_OK)
 def verify_org(data: CodeToken, db: SessionDep):
     try:
         service.verify_organization(db, data)

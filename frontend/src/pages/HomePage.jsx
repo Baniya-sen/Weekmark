@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import Layout from "../components/Layout";
 import { apiRequest } from "../api/client";
+import { useRoutes } from "../routesContext";
 
 export default function HomePage() {
+  const routes = useRoutes();
   const location = useLocation();
   const [me, setMe] = useState(null);
   const [checking, setChecking] = useState(true);
@@ -14,7 +16,7 @@ export default function HomePage() {
 
   useEffect(() => {
     let active = true;
-    apiRequest("/auth/account/me")
+    apiRequest(routes.api_me)
       .then((data) => {
         if (active) setMe(data);
       })
@@ -33,7 +35,7 @@ export default function HomePage() {
     setBusy(true);
     setStatus(null);
     try {
-      await apiRequest("/auth/account/logout", { method: "POST" });
+      await apiRequest(routes.api_logout, { method: "POST" });
       setMe(null);
       setStatus({ text: "You’re signed out.", ok: true });
     } catch (err) {
@@ -72,10 +74,10 @@ export default function HomePage() {
       title="Timesheets"
       subtitle="Log your week and get it approved by your manager."
     >
-      <Link className="go" to="/signin">
+      <Link className="go" to={routes.page_signin}>
         Sign in
       </Link>
-      <Link className="alt" to="/signup">
+      <Link className="alt" to={routes.page_signup}>
         Set up your company
       </Link>
       <p className={`msg${status?.ok ? " ok" : ""}`} role="status" aria-live="polite">
