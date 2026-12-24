@@ -11,3 +11,7 @@ class CodeToken(BaseModel):
 
 class MessageResponse(BaseModel):
     message: str = Field(default=None, max_length=200)
+
+
+class MessageResponse(BaseModel):
+    message: str = Field(default=None, max_length=200)
