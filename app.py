@@ -18,7 +18,7 @@ create_all_tables()
 app = FastAPI()
 app.include_router(auth_router)
 app.include_router(org_router)
-app.mount("/static", StaticFiles(directory="frontend/static"), name="static")
+app.mount("/assets", StaticFiles(directory="frontend/dist/assets"), name="assets")
 
 
 logger = logging.getLogger(__name__)
@@ -34,16 +34,16 @@ def unexpected_error(request: Request, exc: Exception):
 def index_page(user_session: str | None = Cookie(default=None)):
     if not user_session:
         return RedirectResponse("/signin", status_code=303)
-    return FileResponse("frontend/index.html")
+    return FileResponse("frontend/dist/index.html")
 
 
 @app.get("/signin")
 def signin_page(user_session: str | None = Cookie(default=None)):
     if user_session:
         return RedirectResponse("/", status_code=303)
-    return FileResponse("frontend/signin/index.html")
+    return FileResponse("frontend/dist/index.html")
 
 
 @app.get("/signup")
-def signin_page():
-    return FileResponse("frontend/employer-setup/index.html")
+def signup_page():
+    return FileResponse("frontend/dist/index.html")

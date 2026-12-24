@@ -46,6 +46,18 @@ Short log of what we chose and why.
 
 ## 2026-12-23 — v1 identity schema locked
 
-**Decision:** Four tables: `organizations`, `employees`, `sessions`, `email_verifications`. Details in `docs/schema-v1-identity.md`.
+**Decision:** Core identity and onboarding tables are `organizations`, `employees`, `email_verifications`, `email_jobs`, and (planned) `sessions`. Details in `docs/schema-v1-identity.md`.
 
-**Why:** Org, person, login session, and email verify are separate facts. Tasks wait until login works. Ids are normal unique ids, not hashes. Domain is unique. Employee email is unique. Password hash stays empty until first login.
+**Why:** Org, person, login session, email verification, and async email delivery are separate facts. Tasks wait until login works.
+
+## 2026-12-24 — async email queue and polymorphic verifications
+
+**Decision:** Email sending goes through an `email_jobs` table in Postgres polled by `jobs/worker.py` (`FOR UPDATE SKIP LOCKED`, max 3 attempts, 5-minute claim timeout). `email_verifications` uses `(purpose, subject_id)` instead of an `employee_id` FK.
+
+**Why:** Keeps HTTP handlers fast and transactional, and lets `verify_org` and `invite` tokens share one verification table.
+
+## 2026-12-24 — React + Vite frontend served by Python routes
+
+**Decision:** Frontend is built with React + Vite in `frontend/` (`frontend/dist/`), while FastAPI explicitly defines all page routes (`/`, `/signin`, `/signup`, `/auth/account/first-sign-in/`, `/auth/account/set-password/`) and serves `frontend/dist/index.html` + `/assets`.
+
+**Why:** Single server (`uvicorn app:app --reload` on `:8000`) during development, and Python retains full control over which routes exist and server-side redirects.

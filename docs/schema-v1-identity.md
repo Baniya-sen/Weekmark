@@ -1,24 +1,22 @@
 # v1 identity schema
 
-Login and organizations only. Tasks, projects, and timesheets come later.
+Login, organizations, email verification, and async email jobs. Tasks, projects, and timesheets come later.
 
-Ids are normal unique ids (`BIGSERIAL` or UUID). Hashing an id does not make lookup faster. Indexes do.
+Ids are integer primary keys.
 
 ## organizations
 
 | Field | Type | Rules |
 |---|---|---|
-| id | id | primary key |
-| name | text | required, not unique |
-| domain | text | required, unique, stored lowercase, example `acme.com` |
-| registered_email | text | required, the email that created the org |
-| verified | boolean | required, default false, true after the creator verifies email |
-| industry | text | optional, example `IT` |
-| location | text | optional |
-| phone | text | optional |
-| created_at | timestamptz | required |
+| `org_id` | int | primary key |
+| `domain` | text | required, unique, stored lowercase (e.g. `acme.com`) |
+| `name` | varchar(100) | required, not unique |
+| `registered_email` | varchar(100) | required, stored lowercase |
+| `verified` | boolean | required, default `false`, `true` after creator verifies email |
+| `industry` | varchar(100) | optional |
+| `created_at` | timestamptz | required, server default `now()` |
 
-No org password. No RSA key. No employee count. No live admin name on this row.
+Unverified organizations older than 24 hours can be replaced if the same domain registers again.
 
 ## employees
 
@@ -26,63 +24,59 @@ Person and employee are the same row.
 
 | Field | Type | Rules |
 |---|---|---|
-| id | id | primary key |
-| org_id | id | required, foreign key to organizations.id, **not unique** |
-| email | text | required, unique, stored lowercase |
-| password_hash | text | empty until first login sets the password |
-| name | text | required |
-| role | text | required: `employee`, `manager`, or `admin` |
-| label | text | optional: `PM`, `RM`, or empty. Label only, not a role |
-| manager_id | id | foreign key to employees.id. Empty for admin |
-| status | text | required: `invited`, `active`, or `deleted` |
-| invite_expires_at | timestamptz | required while `invited` |
-| created_at | timestamptz | required |
-
-One employee belongs to one org at a time. Many employees share one `org_id`.
-
-`manager_id` must be an employee in the same org. Admin has `manager_id` empty.
-
-## sessions
-
-| Field | Type | Rules |
-|---|---|---|
-| id | id | primary key, stored in the cookie |
-| employee_id | id | required, foreign key to employees.id |
-| expires_at | timestamptz | required |
-| created_at | timestamptz | required |
-
-Logout deletes the session row.
+| `emp_id` | int | primary key |
+| `org_id` | int | required, foreign key to `organizations.org_id` |
+| `email` | varchar(100) | required, unique, stored lowercase |
+| `name` | varchar(100) | required |
+| `pass_hash` | varchar(255) | nullable until password is set |
+| `industry` | varchar(100) | optional |
+| `role` | varchar(100) | e.g. `employee`, `manager`, `admin` |
+| `label` | varchar(100) | optional label (e.g. `PM`, `RM`) |
+| `manager_id` | int | optional, self-referencing foreign key to `employees.emp_id` |
+| `status` | varchar(50) | e.g. `invited`, `active`, `deleted` |
+| `invite_expires_at` | timestamptz | optional |
+| `created_at` | timestamptz | server default `now()` |
 
 ## email_verifications
 
 | Field | Type | Rules |
 |---|---|---|
-| id | id | primary key |
-| employee_id | id | required, foreign key to employees.id |
-| token_hash | text | required, unique. Store the hash, not the raw token |
-| expires_at | timestamptz | required |
-| used_at | timestamptz | empty until the link is used |
-| created_at | timestamptz | required |
+| `id` | int | primary key |
+| `purpose` | varchar(30) | required (e.g. `verify_org`, `invite`) |
+| `subject_id` | int | required (`org_id` or `emp_id` depending on `purpose`) |
+| `token_hash` | varchar(64) | required, unique (SHA-256 hex of 43-char URL-safe token) |
+| `expires_at` | timestamptz | required |
+| `used_at` | timestamptz | nullable until token is consumed |
+| `created_at` | timestamptz | server default `now()` |
 
-## Rules the database should enforce
+## email_jobs
 
-- `organizations.domain` unique
-- `employees.email` unique
-- `employees.org_id` references `organizations.id`
-- `employees.manager_id` references `employees.id`
-- `sessions.employee_id` references `employees.id`
-- `email_verifications.employee_id` references `employees.id`
+Postgres-backed queue polled by `jobs/worker.py`.
 
-## Rules the application should enforce
+| Field | Type | Rules |
+|---|---|---|
+| `id` | int | primary key |
+| `kind` | varchar(30) | required (e.g. `verify_org`, `invite`) |
+| `subject_id` | int | required |
+| `to_email` | varchar(100) | required |
+| `subject` | varchar(200) | required |
+| `body` | text | required (uses `{token}` placeholder replaced on send) |
+| `sent_at` | timestamptz | nullable until sent |
+| `attempts` | int | required, default `0` (max 3 attempts) |
+| `claimed_at` | timestamptz | nullable, 5-minute stale claim timeout |
 
-- Org signup email domain must match `organizations.domain`
-- Public domains such as `gmail.com` cannot create an org
-- Only admin can add employees
-- Invited user must verify email and set password before `invite_expires_at`
-- If the invite expires, admin adds the employee again
-- Deleted employees cannot log in
-- A request may only read or write rows for the logged-in employee’s `org_id`
+## sessions *(Planned — not yet implemented)*
 
-## Out of v1 identity
+| Field | Type | Rules |
+|---|---|---|
+| `id` | id | primary key, stored in `HttpOnly` cookie |
+| `employee_id` | int | required, foreign key to `employees.emp_id` |
+| `expires_at` | timestamptz | required |
+| `created_at` | timestamptz | required |
 
-Tasks, projects, timesheets, gender, address, extra hashes, stored hour totals.
+## Rules enforced in code
+
+- `organizations.domain` and `employees.email` are unique.
+- Public email domains in `PUBLIC_DOMAINS` cannot create an organization.
+- `POST /auth/account/request-code` is rate-limited to 1 request per minute per `(purpose, subject_id)`.
+- Verification tokens are hashed with SHA-256 before storage; raw tokens are never stored.
