@@ -1,6 +1,6 @@
 from fastapi import APIRouter, status, HTTPException, Response
 
-from auth.models import VerifyToken
+from auth.schema import CodeToken
 from postgres import SessionDep
 from organizations import schema, service
 from organizations import exception
@@ -23,9 +23,9 @@ def add_org(org: schema.CreateOrganization, response: Response, db: SessionDep):
 
 
 @router.post("/organization/verify", response_model=schema.MessageResponse, status_code=status.HTTP_200_OK)
-def verify_org(token: VerifyToken, db: SessionDep):
+def verify_org(data: CodeToken, db: SessionDep):
     try:
-        service.verify_organization(db, token)
+        service.verify_organization(db, data)
     except exception.InvalidToken as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"message": "Organisation verified!"}

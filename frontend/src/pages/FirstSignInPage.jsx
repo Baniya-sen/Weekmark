@@ -14,7 +14,7 @@ export default function FirstSignInPage() {
     if (!e.currentTarget.reportValidity()) return;
 
     setBusy(true);
-    setStatus({ text: "Sending code…", ok: true });
+    setStatus(null);
     try {
       const res = await apiRequest("/auth/account/request-code", {
         method: "POST",
@@ -59,7 +59,7 @@ export default function FirstSignInPage() {
         </label>
 
         <button className="go" disabled={busy}>
-          {busy ? "Sending…" : "Continue"}
+          {busy ? "Working…" : "Continue"}
         </button>
         <p className={`msg${status?.ok ? " ok" : ""}`} role="status" aria-live="polite">
           {status?.text || ""}

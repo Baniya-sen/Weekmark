@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from auth import models
+from auth import models, schema
 from auth.tokens import verify_token_hash
 from employees import service as emp_services
 from organizations.models import Organizations
@@ -16,13 +16,17 @@ def does_user_exist(db: Session, email: str) -> None:
     return employee is not None
 
 
-def is_token_verified(db: Session, data: models.VerifyToken):
+def is_token_verified(db: Session, data: schema.CodeToken) -> bool:
     token_hash = verify_token_hash(data.token)
     hash_on_table = db.scalars(
         select(
             models.EmailVerification
         )
-        .where(models.EmailVerification.token_hash == token_hash)
+        .where(
+            models.EmailVerification.token_hash == token_hash,
+            models.EmailVerification.used_at.is_(None),
+            models.EmailVerification.expires_at > datetime.now(timezone.utc)
+        )
     ).one_or_none()
     return hash_on_table is not None
 

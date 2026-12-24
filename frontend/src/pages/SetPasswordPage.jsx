@@ -37,7 +37,7 @@ export default function SetPasswordPage() {
 
     if (!isVerified) {
       setBusy(true);
-      setStatus({ text: "Checking code…", ok: true });
+      setStatus(null);
       try {
         await apiRequest("/auth/account/verify-code", {
           method: "POST",
@@ -63,7 +63,7 @@ export default function SetPasswordPage() {
     }
 
     setBusy(true);
-    setStatus({ text: "Saving password…", ok: true });
+    setStatus(null);
     try {
       await apiRequest("/auth/account/set-password", {
         method: "POST",
@@ -98,26 +98,26 @@ export default function SetPasswordPage() {
       ]}
     >
       <form onSubmit={handleSubmit}>
-        <label htmlFor="token">
-          <span className="label-row">
-            <span>Code from your email</span>
-            <span className="count">{token.length} / 43</span>
-          </span>
-          <input
-            id="token"
-            name="token"
-            className="mono"
-            value={token}
-            onChange={(e) => handleTokenChange(e.target.value)}
-            required
-            minLength={43}
-            maxLength={43}
-            spellCheck={false}
-            autoComplete="off"
-          />
-        </label>
-
-        {isVerified && (
+        {!isVerified ? (
+          <label htmlFor="token">
+            <span className="label-row">
+              <span>Code from your email</span>
+              <span className="count">{token.length} / 43</span>
+            </span>
+            <input
+              id="token"
+              name="token"
+              className="mono"
+              value={token}
+              onChange={(e) => handleTokenChange(e.target.value)}
+              required
+              minLength={43}
+              maxLength={43}
+              spellCheck={false}
+              autoComplete="off"
+            />
+          </label>
+        ) : (
           <>
             <PasswordField
               id="password"

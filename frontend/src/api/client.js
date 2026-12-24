@@ -7,13 +7,12 @@ export function safeRedirectPath(candidate, fallback = "/") {
 }
 
 function formatError(status, detail) {
-  if (status === 405 || (status === 404 && (!detail || detail === "Not Found"))) {
-    return "This feature isn’t available on the server yet.";
-  }
   if (Array.isArray(detail)) {
     return detail.map((e) => `${e.loc?.at(-1) ?? "field"}: ${e.msg}`).join(". ");
   }
-  return detail || "Something went wrong. Try again.";
+  if (detail) return detail;
+  if (status === 404) return "Not found.";
+  return "Something went wrong. Try again.";
 }
 
 export async function apiRequest(path, { method = "GET", body } = {}) {

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, status, Cookie
+from fastapi import APIRouter, status, Cookie, HTTPException
 from fastapi.responses import FileResponse, RedirectResponse
 
 from auth import schema, service
@@ -7,9 +7,16 @@ from postgres import SessionDep
 router = APIRouter()
 
 
-@router.get("/auth/account/first-sign-in/")
+@router.get("/auth/account/first-sign-in")
 def first_sign_in_page():
     return FileResponse("frontend/dist/index.html")
+
+
+@router.post("/auth/account/verify-code")
+def verify_code_from_user(data: schema.CodeToken, db: SessionDep):
+    if not service.is_token_verified(db, data):
+        raise HTTPException(status_code=400, detail="Invalid or expired token!")
+    return {"message": "Token matched!"}
 
 
 @router.get("/auth/account/set-password/")

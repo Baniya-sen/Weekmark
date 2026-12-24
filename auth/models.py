@@ -19,6 +19,3 @@ class EmailVerification(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
-
-class VerifyToken(BaseModel):
-    token: str = Field(min_length=43, max_length=43)

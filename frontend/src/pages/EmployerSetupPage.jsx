@@ -16,7 +16,7 @@ export default function EmployerSetupPage() {
     if (!e.currentTarget.reportValidity()) return;
 
     setBusy(true);
-    setStatus({ text: "Setting up your company…", ok: true });
+    setStatus(null);
     try {
       await apiRequest("/organization", {
         method: "POST",

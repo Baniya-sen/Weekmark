@@ -21,7 +21,7 @@ export default function SignInPage() {
     if (!e.currentTarget.reportValidity()) return;
 
     setBusy(true);
-    setStatus({ text: "Signing in…", ok: true });
+    setStatus(null);
     try {
       const res = await apiRequest("/auth/account/login", {
         method: "POST",

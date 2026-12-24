@@ -4,7 +4,8 @@ from sqlalchemy import select, delete
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
-from auth.models import VerifyToken, EmailVerification
+from auth.models import EmailVerification
+from auth.schema import CodeToken
 from auth.tokens import verify_token_hash
 from jobs.queue import enqueue
 from organizations import models, schema
@@ -20,7 +21,7 @@ PUBLIC_DOMAINS = {
 
 def create_organization(db: Session, data: schema.CreateOrganization) -> models.Organizations:
     domain = str(data.registered_email).lower().split("@")[-1]
-    stmt  = select(models.Organizations).where(models.Organizations.domain == domain)
+    stmt = select(models.Organizations).where(models.Organizations.domain == domain)
     org = db.scalars(stmt).one_or_none()
 
     if domain in PUBLIC_DOMAINS:
@@ -75,8 +76,8 @@ def create_organization(db: Session, data: schema.CreateOrganization) -> models.
     return new_org
 
 
-def verify_organization(db: Session, token: VerifyToken):
-    token_hash = verify_token_hash(token.token)
+def verify_organization(db: Session, data: CodeToken):
+    token_hash = verify_token_hash(data.token)
     stmt = select(EmailVerification).where(EmailVerification.token_hash == token_hash)
     verified = db.scalars(stmt).one_or_none()
     now = datetime.now(timezone.utc)

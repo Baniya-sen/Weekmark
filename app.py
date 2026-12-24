@@ -24,6 +24,13 @@ app.mount("/assets", StaticFiles(directory="frontend/dist/assets"), name="assets
 logger = logging.getLogger(__name__)
 
 
+@app.exception_handler(404)
+def not_found_handler(request: Request, exc):
+    if "text/html" in request.headers.get("accept", ""):
+        return FileResponse("frontend/dist/index.html", status_code=404)
+    return JSONResponse(status_code=404, content={"detail": getattr(exc, "detail", "Not Found")})
+
+
 @app.exception_handler(Exception)
 def unexpected_error(request: Request, exc: Exception):
     logger.error(f"Unhandled error {request}", exc_info=exc)
