@@ -124,8 +124,13 @@ def request_code_to_verify(db: Session, email: str) -> None:
     db.commit()
 
 
-def verify_user_login(db: Session, data: schema.LoginEmailPass) -> str:
+def verify_user_login(db: Session, data: schema.LoginEmailPass, ip: str) -> str:
     try:
+        ip_tries = cache.get_count(f"{cachePrefix.rl}{cachePrefix.ip}{ip}")
+        email_tries = cache.get_count(f"{cachePrefix.rl}{cachePrefix.email}{data.email.lower()}")
+        if ip_tries >= 30 or email_tries >= 5:
+            raise exception.TooManyLoginAttempts("Too many login attempts, try again later.")
+
         emp = emp_services.verify_user_login(db, data)
         raw_token = token_service.get_a_token()
         token_hash = token_service.get_token_hash(raw_token)
@@ -153,9 +158,12 @@ def verify_user_login(db: Session, data: schema.LoginEmailPass) -> str:
             value=token_hash,
             ttl=21 * 24 * 60 * 60
         )
+        cache.delete(f"{cachePrefix.rl}{cachePrefix.email}{emp.email}")
         return raw_token
 
     except emp_exception.EmpDoesNotExists:
+        cache.increase(f"{cachePrefix.rl}{cachePrefix.ip}{ip}", 60)
+        cache.increase(f"{cachePrefix.rl}{cachePrefix.email}{data.email.lower()}", 5 * 60)
         raise exception.WrongEmailOrPass("Email or Pass is wrong!")
     except IntegrityError:
         db.rollback()

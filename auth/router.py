@@ -1,7 +1,7 @@
 from typing import Annotated
 
-from fastapi import APIRouter, status, Cookie, HTTPException, Response, Depends
-from fastapi.responses import FileResponse, RedirectResponse, JSONResponse
+from fastapi import APIRouter, status, Cookie, HTTPException, Request, Response, Depends
+from fastapi.responses import FileResponse, RedirectResponse
 
 from auth import schema, service, exception
 from organizations import exception as org_exception
@@ -94,9 +94,10 @@ def signin_page(user: Current_User_Optional):
     response_model=schema.MessageResponse,
     status_code=status.HTTP_200_OK
 )
-def login(data: schema.LoginEmailPass, response: Response, db: SessionDep):
+def login(data: schema.LoginEmailPass, request: Request, response: Response, db: SessionDep):
     try:
-        token = service.verify_user_login(db, data)
+        ip = request.client.host if request.client else "unknown"
+        token = service.verify_user_login(db, data, ip)
         response.set_cookie(
             key="user_session",
             value=token,
@@ -110,6 +111,8 @@ def login(data: schema.LoginEmailPass, response: Response, db: SessionDep):
         raise HTTPException(status_code=400, detail=str(e))
     except exception.SessionAlreadyExists as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except exception.TooManyLoginAttempts as e:
+        raise HTTPException(status_code=429, detail=str(e))
 
 
 @router.post(

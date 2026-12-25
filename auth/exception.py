@@ -20,3 +20,7 @@ class SessionTempered(Exception):
 
 class WrongEmailOrPass(Exception):
     pass
+
+
+class TooManyLoginAttempts(Exception):
+    pass

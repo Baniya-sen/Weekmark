@@ -39,7 +39,10 @@ class CacheSessionPrefix:
     s_prefix: str = "session:"
     u_prefix: str = "user_sessions:"
     cooldown: str = "cooldown:"
+    rl: str = "ratelimit:"
+    email: str = "email:"
     code: str = "code:"
+    ip: str = "ip:"
 
 
 @lru_cache

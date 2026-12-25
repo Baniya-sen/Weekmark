@@ -25,6 +25,14 @@ class Cache:
             logger.warning("Cache get failed (%s): %s", key, e)
             return None
 
+    def get_count(self, key: str) -> int:
+        try:
+            raw = self._r.get(key)
+            return int(raw) if raw else 0
+        except (redis.RedisError, json.JSONDecodeError) as e:
+            logger.warning("Cache get count failed (%s): %s", key, e)
+            return 0
+
     def set(self, key: str, value: dict, ttl: int, nx: bool = False) -> bool:
         if ttl <= 0: return False
 
@@ -73,6 +81,17 @@ class Cache:
         except redis.RedisError as e:
             logger.warning(
                 "Cache set remove failed (%s): (%s): %s", key, value, e
+            )
+            return None
+
+    def increase(self, key: str, ttl: int):
+        try:
+            count = self._r.incr(key)
+            if count == 1:
+                self._r.expire(key, ttl)
+        except redis.RedisError as e:
+            logger.warning(
+                "Cache increase failed (%s): %s", key, e
             )
             return None
 

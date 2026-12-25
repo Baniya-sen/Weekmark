@@ -238,13 +238,20 @@ def test_automated_bot_abuse_simulation(client, db):
         assert r1.status_code in (400, 422)
         assert r2.status_code in (400, 422)
 
-    # Bot brute-forcing 10 wrong passwords against login
+    # Bot brute-forcing 10 wrong passwords against login (first 5 -> 400, 6th+ -> 429)
     for i in range(10):
         r = client.post(
             routes.api_login,
             json={"email": "target@shield.com", "password": f"guesspassword{i}"},
         )
-        assert r.status_code == 400
+        assert r.status_code == (400 if i < 5 else 429)
+
+    # Case variation should not bypass the email rate limit
+    upper_r = client.post(
+        routes.api_login,
+        json={"email": "TARGET@SHIELD.COM", "password": "realpassword123"},
+    )
+    assert upper_r.status_code == 429
 
     # No sessions should exist from failed attempts
     assert db.scalars(select(UserSession)).all() == []

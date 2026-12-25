@@ -76,6 +76,11 @@ class FakeRedis:
     def expire(self, key: str, ttl: int):
         self.ttls[key] = ttl
 
+    def incr(self, key: str) -> int:
+        val = int(self.kv.get(key, 0)) + 1
+        self.kv[key] = str(val)
+        return val
+
 
 @pytest.fixture(autouse=True)
 def reset_database():
