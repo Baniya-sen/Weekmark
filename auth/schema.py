@@ -17,6 +17,13 @@ class SetPassword(CodeToken):
     password: str = Field(min_length=8, max_length=128)
 
 
+class SessionUser(RegisteredEmail):
+    emp_id: int
+    org_id: int
+    name: str = Field(default=None, max_length=200)
+    role: str = Field(default=None, max_length=200)
+
+
 class UserMeDetails(RegisteredEmail):
     name: str = Field(default=None, max_length=200)
     role: str = Field(default=None, max_length=200)

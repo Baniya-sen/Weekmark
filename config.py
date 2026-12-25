@@ -27,11 +27,19 @@ class Settings(BaseSettings):
 
     app_env: str = "production"
     database_url: str
+    redis_database: str
     routes: RouteSettings = RouteSettings()
 
     @property
     def is_dev(self) -> bool:
         return self.app_env == "development"
+
+
+class CacheSessionPrefix:
+    s_prefix: str = "session:"
+    u_prefix: str = "user_sessions:"
+    cooldown: str = "cooldown:"
+    code: str = "code:"
 
 
 @lru_cache

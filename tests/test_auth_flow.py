@@ -248,3 +248,88 @@ def test_automated_bot_abuse_simulation(client, db):
 
     # No sessions should exist from failed attempts
     assert db.scalars(select(UserSession)).all() == []
+
+
+def test_redis_cache_hit_backfill_logout_and_fail_open(client, db):
+    import redis
+    from config import CacheSessionPrefix
+    from redis_client import cache
+
+    prefix = CacheSessionPrefix()
+    _register_and_activate_admin(client, db, email="cache@weekmark.com", name="Cache User", password="cachepassword123")
+
+    login_res = client.post(
+        routes.api_login,
+        json={"email": "cache@weekmark.com", "password": "cachepassword123"},
+    )
+    assert login_res.status_code == 200
+    raw_token = login_res.cookies.get("user_session")
+    token_hash = get_token_hash(raw_token)
+    emp = db.scalars(select(Employees).where(Employees.email == "cache@weekmark.com")).one()
+
+    # 1. Login populated both session key and user_sessions set
+    s_key = f"{prefix.s_prefix}{token_hash}"
+    u_key = f"{prefix.u_prefix}{emp.emp_id}"
+    assert cache.get(s_key)["email"] == "cache@weekmark.com"
+    assert token_hash in cache.get_set(u_key)
+
+    # 2. Cache hit serves /me without leaking internal IDs
+    me_hit = client.get(routes.api_me)
+    assert me_hit.status_code == 200
+    assert "emp_id" not in me_hit.json()
+    assert "org_id" not in me_hit.json()
+
+    # 3. Cache miss falls back to Postgres and backfills Redis
+    cache.delete(s_key, u_key)
+    assert cache.get(s_key) is None
+    assert client.get(routes.api_me).status_code == 200
+    assert cache.get(s_key)["email"] == "cache@weekmark.com"
+    assert token_hash in cache.get_set(u_key)
+
+    # 4. Logout removes session key and removes token_hash from user_sessions set
+    assert client.post(routes.api_logout).status_code == 200
+    assert cache.get(s_key) is None
+    assert token_hash not in cache.get_set(u_key)
+
+    # 5. Fail-open: even if Redis raises RedisError, login /me /logout still work via Postgres
+    class BrokenRedis:
+        def get(self, *a, **kw): raise redis.RedisError("down")
+        def set(self, *a, **kw): raise redis.RedisError("down")
+        def delete(self, *a, **kw): raise redis.RedisError("down")
+        def smembers(self, *a, **kw): raise redis.RedisError("down")
+        def sadd(self, *a, **kw): raise redis.RedisError("down")
+        def srem(self, *a, **kw): raise redis.RedisError("down")
+        def expire(self, *a, **kw): raise redis.RedisError("down")
+
+    cache._r = BrokenRedis()
+    assert client.post(routes.api_login, json={"email": "cache@weekmark.com", "password": "cachepassword123"}).status_code == 200
+    assert client.get(routes.api_me).status_code == 200
+    assert client.post(routes.api_logout).status_code == 200
+
+
+def test_double_click_request_code_only_enqueues_once(client, db):
+    from concurrent.futures import ThreadPoolExecutor
+    from jobs.models import EmailJob
+
+    _register_and_activate_admin(client, db, email="admin@dbl.com", name="DoubleClick")
+    org = db.scalars(select(Organizations).where(Organizations.domain == "dbl.com")).one()
+
+    emp = Employees(
+        org_id=org.org_id,
+        email="user@dbl.com",
+        name="Double User",
+        role="employee",
+        status="invited",
+    )
+    db.add(emp)
+    db.commit()
+
+    def hit_request_code():
+        return client.post(routes.api_request_code, json={"email": "user@dbl.com"}).status_code
+
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        statuses = list(pool.map(lambda _: hit_request_code(), range(5)))
+
+    assert statuses == [200] * 5
+    jobs = db.scalars(select(EmailJob).where(EmailJob.to_email == "user@dbl.com")).all()
+    assert len(jobs) == 1

@@ -16,7 +16,7 @@ routes = get_configs().routes
 def get_optional_user(
         db: SessionDep,
         user_session: str | None = Cookie(default=None)
-) -> schema.UserMeDetails | None:
+) -> schema.SessionUser | None:
     if not user_session:
         return None
     try:
@@ -25,7 +25,7 @@ def get_optional_user(
         return None
 
 
-Current_User_Optional = Annotated[schema.UserMeDetails | None, Depends(get_optional_user)]
+Current_User_Optional = Annotated[schema.SessionUser | None, Depends(get_optional_user)]
 
 
 @router.get(routes.page_first_sign_in, status_code=status.HTTP_200_OK)

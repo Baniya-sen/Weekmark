@@ -6,11 +6,12 @@ from sqlalchemy.orm import Session
 
 from auth import models, schema, exception
 from auth import tokens as token_service
-from config import get_configs
+from config import get_configs, CacheSessionPrefix as cachePrefix
 from organizations import models as org_models
 from organizations import service as org_service
 from employees import service as emp_services
 from employees import exception as emp_exception
+from redis_client import cache
 from jobs.queue import enqueue
 
 
@@ -90,6 +91,14 @@ def request_code_to_verify(db: Session, email: str) -> None:
 
         kind, subject_id = "verify_org", org.org_id
 
+    if not cache.set(
+        key=f"{cachePrefix.cooldown}{cachePrefix.code}{kind}:{subject_id}",
+        value={"sent": True},
+        ttl=60,
+        nx=True
+    ):
+        return
+
     recent = db.scalars(
         select(
             models.EmailVerification
@@ -127,7 +136,25 @@ def verify_user_login(db: Session, data: schema.LoginEmailPass) -> str:
         )
         db.add(new_session)
         db.commit()
+
+        cache.set(
+            key=f"{cachePrefix.s_prefix}{token_hash}",
+            value={
+                "emp_id": emp.emp_id,
+                "org_id": emp.org_id,
+                "email": emp.email,
+                "name": emp.name,
+                "role": emp.role,
+            },
+            ttl=21 * 24 * 60 * 60
+        )
+        cache.add_to_set(
+            key=f"{cachePrefix.u_prefix}{emp.emp_id}",
+            value=token_hash,
+            ttl=21 * 24 * 60 * 60
+        )
         return raw_token
+
     except emp_exception.EmpDoesNotExists:
         raise exception.WrongEmailOrPass("Email or Pass is wrong!")
     except IntegrityError:
@@ -151,11 +178,19 @@ def user_logout(token: str, db: Session):
     saved_session = get_user_session_from_db(db, token)
 
     if saved_session:
+        saved_hash = saved_session.token_hash
+        cache.delete(f"{cachePrefix.s_prefix}{saved_hash}")
+        cache.remove_from_set(f"{cachePrefix.u_prefix}{saved_session.emp_id}", saved_hash)
+
         db.delete(saved_session)
         db.commit()
 
 
-def get_user_me_detail(token: str, db: Session) -> schema.UserMeDetails:
+def get_user_me_detail(token: str, db: Session) -> schema.SessionUser:
+    cache_hit = cache.get(f"{cachePrefix.s_prefix}{token_service.get_token_hash(token)}")
+    if cache_hit:
+        return schema.SessionUser(**cache_hit)
+
     saved_session = get_user_session_from_db(db, token)
     if not saved_session or saved_session.expires_at <= datetime.now(timezone.utc):
         raise exception.SessionTempered("Invalid or expired session!")
@@ -165,7 +200,27 @@ def get_user_me_detail(token: str, db: Session) -> schema.UserMeDetails:
         if employee.status != "active":
             raise exception.SessionTempered("This session is stale!")
 
-        return schema.UserMeDetails(
+        ttl = int((saved_session.expires_at - datetime.now(timezone.utc)).total_seconds())
+        cache.set(
+            key=f"{cachePrefix.s_prefix}{saved_session.token_hash}",
+            value={
+                "emp_id": employee.emp_id,
+                "org_id": employee.org_id,
+                "email": employee.email,
+                "name": employee.name,
+                "role": employee.role,
+            },
+            ttl=ttl
+        )
+        cache.add_to_set(
+            key=f"{cachePrefix.u_prefix}{employee.emp_id}",
+            value=saved_session.token_hash,
+            ttl=ttl
+        )
+
+        return schema.SessionUser(
+            emp_id=employee.emp_id,
+            org_id=employee.org_id,
             email=employee.email,
             name=employee.name,
             role=employee.role
