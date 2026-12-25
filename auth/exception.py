@@ -10,5 +10,13 @@ class InvalidToken(Exception):
     pass
 
 
+class SessionAlreadyExists(Exception):
+    pass
+
+
+class SessionTempered(Exception):
+    pass
+
+
 class WrongEmailOrPass(Exception):
     pass

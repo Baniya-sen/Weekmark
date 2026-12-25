@@ -1,5 +1,7 @@
-from fastapi import APIRouter, status, Cookie, HTTPException
-from fastapi.responses import FileResponse, RedirectResponse
+from typing import Annotated
+
+from fastapi import APIRouter, status, Cookie, HTTPException, Response, Depends
+from fastapi.responses import FileResponse, RedirectResponse, JSONResponse
 
 from auth import schema, service, exception
 from organizations import exception as org_exception
@@ -9,6 +11,21 @@ from postgres import SessionDep
 
 router = APIRouter()
 routes = get_configs().routes
+
+
+def get_optional_user(
+        db: SessionDep,
+        user_session: str | None = Cookie(default=None)
+) -> schema.UserMeDetails | None:
+    if not user_session:
+        return None
+    try:
+        return service.get_user_me_detail(user_session, db)
+    except exception.SessionTempered:
+        return None
+
+
+Current_User_Optional = Annotated[schema.UserMeDetails | None, Depends(get_optional_user)]
 
 
 @router.get(routes.page_first_sign_in, status_code=status.HTTP_200_OK)
@@ -66,17 +83,62 @@ def request_code_to_verify_user(data: schema.RegisteredEmail, db: SessionDep):
 
 
 @router.get(routes.page_signin)
-def signin_page(user_session: str | None = Cookie(default=None)):
-    if user_session:
+def signin_page(user: Current_User_Optional):
+    if user:
         return RedirectResponse(routes.page_home, status_code=303)
     return FileResponse("frontend/dist/index.html")
 
 
-@router.post(routes.api_login)
-def signin_page(data: schema.LoginEmailPass, db: SessionDep):
+@router.post(
+    routes.api_login,
+    response_model=schema.MessageResponse,
+    status_code=status.HTTP_200_OK
+)
+def login(data: schema.LoginEmailPass, response: Response, db: SessionDep):
     try:
-        service.verify_user_login(db, data)
+        token = service.verify_user_login(db, data)
+        response.set_cookie(
+            key="user_session",
+            value=token,
+            httponly=True,
+            samesite="lax",
+            secure=not get_configs().is_dev,
+            max_age=21*24*60*60
+        )
+        return {"message": "Login successful"}
     except exception.WrongEmailOrPass as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except exception.WrongEmailOrPass as e:
+    except exception.SessionAlreadyExists as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post(
+    routes.api_logout,
+    response_model=schema.MessageResponse,
+    status_code=status.HTTP_200_OK
+)
+def logout(
+        response: Response,
+        db: SessionDep,
+        user_session: str | None = Cookie(default=None),
+):
+    service.user_logout(user_session, db)
+    response.delete_cookie(
+        key="user_session",
+        httponly=True,
+        samesite="lax",
+        secure=not get_configs().is_dev
+    )
+    return {"message": "Logout successful"}
+
+
+@router.get(
+    routes.api_me,
+    response_model=schema.UserMeDetails,
+    status_code=status.HTTP_200_OK
+)
+def get_user_info(user: Current_User_Optional):
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+
+    return user

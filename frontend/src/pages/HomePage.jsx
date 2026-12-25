@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import Layout from "../components/Layout";
+import Dashboard from "../components/Dashboard";
 import { apiRequest } from "../api/client";
 import { useRoutes } from "../routesContext";
 
@@ -55,17 +56,12 @@ export default function HomePage() {
 
   if (me) {
     return (
-      <Layout
-        title={`Hello, ${me.name || me.email}`}
-        subtitle={`${me.email} (${me.role})`}
-      >
-        <button className="go" onClick={handleSignOut} disabled={busy}>
-          {busy ? "Signing out…" : "Sign out"}
-        </button>
-        <p className={`msg${status?.ok ? " ok" : ""}`} role="status" aria-live="polite">
-          {status?.text || ""}
-        </p>
-      </Layout>
+      <Dashboard
+        me={me}
+        onSignOut={handleSignOut}
+        busy={busy}
+        status={status}
+      />
     );
   }
 

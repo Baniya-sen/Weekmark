@@ -1,11 +1,11 @@
 import logging
-from fastapi import FastAPI, Request, status, Cookie
+from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, RedirectResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from config import get_configs
 from postgres import create_all_tables
-from auth.router import router as auth_router
+from auth.router import router as auth_router, Current_User_Optional
 from organizations.router import router as org_router
 
 # Import to register these tables
@@ -47,7 +47,7 @@ def app_config():
 
 
 @app.get(routes.page_home)
-def index_page(user_session: str | None = Cookie(default=None)):
-    if not user_session:
+def index_page(user: Current_User_Optional):
+    if not user:
         return RedirectResponse(routes.page_signin, status_code=303)
     return FileResponse("frontend/dist/index.html")

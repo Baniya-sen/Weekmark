@@ -8,6 +8,18 @@ from employees import models, exception, schema
 password_hash = PasswordHash.recommended()
 
 
+def get_user_by_id(db: Session, emp_id: int) -> models.Employees:
+    employee = db.scalars(
+        select(models.Employees)
+        .where(models.Employees.emp_id == emp_id)
+    ).one_or_none()
+
+    if employee is None:
+        raise exception.EmpDoesNotExists("Employee with this email does not exists!")
+
+    return employee
+
+
 def get_user_by_email(db: Session, email: str) -> models.Employees:
     employee = db.scalars(
         select(models.Employees)
@@ -41,7 +53,13 @@ def activate_user_with_password(
     emp.role = role if role else emp.role
 
 
-def verify_user_login(db: Session, data: schema.LoginEmailPass):
+def verify_user_login(db: Session, data: schema.LoginEmailPass) -> models.Employees:
     emp = get_user_by_email(db, data.email)
-    if emp.status != "active" or not password_hash.verify(emp.pass_hash, data.password):
+    if (
+            emp.status != "active" or
+            not emp.pass_hash or
+            not password_hash.verify(data.password, emp.pass_hash)
+    ):
         raise exception.EmpDoesNotExists("Employee does not exists!")
+
+    return emp

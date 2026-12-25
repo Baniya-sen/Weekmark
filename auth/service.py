@@ -1,10 +1,11 @@
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from auth import models, schema, exception
-from auth.tokens import verify_token_hash
+from auth import tokens as token_service
 from config import get_configs
 from organizations import models as org_models
 from organizations import service as org_service
@@ -20,7 +21,7 @@ def does_user_exist(db: Session, email: str) -> None:
 
 
 def is_token_verified(db: Session, data: schema.CodeToken) -> models.EmailVerification:
-    token_hash = verify_token_hash(data.token)
+    token_hash = token_service.get_token_hash(data.token)
     token_hash_row = db.scalars(
         select(
             models.EmailVerification
@@ -114,8 +115,62 @@ def request_code_to_verify(db: Session, email: str) -> None:
     db.commit()
 
 
-def verify_user_login(db: Session, data: schema.LoginEmailPass):
+def verify_user_login(db: Session, data: schema.LoginEmailPass) -> str:
     try:
-        emp_services.verify_user_login(db, data)
+        emp = emp_services.verify_user_login(db, data)
+        raw_token = token_service.get_a_token()
+        token_hash = token_service.get_token_hash(raw_token)
+        new_session = models.UserSession(
+            emp_id=emp.emp_id,
+            token_hash=token_hash,
+            expires_at=datetime.now(timezone.utc) + timedelta(days=21)
+        )
+        db.add(new_session)
+        db.commit()
+        return raw_token
     except emp_exception.EmpDoesNotExists:
         raise exception.WrongEmailOrPass("Email or Pass is wrong!")
+    except IntegrityError:
+        db.rollback()
+        raise exception.SessionAlreadyExists("Session already exists")
+
+
+def get_user_session_from_db(db, token):
+    token_hash = token_service.get_token_hash(token)
+    saved_session = db.scalars(
+        select(models.UserSession)
+        .where(models.UserSession.token_hash == token_hash)
+    ).one_or_none()
+    return saved_session
+
+
+def user_logout(token: str, db: Session):
+    if token is None:
+        return
+
+    saved_session = get_user_session_from_db(db, token)
+
+    if saved_session:
+        db.delete(saved_session)
+        db.commit()
+
+
+def get_user_me_detail(token: str, db: Session) -> schema.UserMeDetails:
+    saved_session = get_user_session_from_db(db, token)
+    if not saved_session or saved_session.expires_at <= datetime.now(timezone.utc):
+        raise exception.SessionTempered("Invalid or expired session!")
+
+    try:
+        employee = emp_services.get_user_by_id(db, saved_session.emp_id)
+        if employee.status != "active":
+            raise exception.SessionTempered("This session is stale!")
+
+        return schema.UserMeDetails(
+            email=employee.email,
+            name=employee.name,
+            role=employee.role
+        )
+    except emp_exception.EmpDoesNotExists:
+        db.delete(saved_session)
+        db.commit()
+        raise exception.SessionTempered("This session is stale!")

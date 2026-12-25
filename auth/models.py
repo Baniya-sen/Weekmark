@@ -25,7 +25,7 @@ class UserSession(Base):
     __tablename__ = "user_session"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    emp_id: Mapped[str] = mapped_column(ForeignKey("employees.emp_id"))
+    emp_id: Mapped[int] = mapped_column(ForeignKey("employees.emp_id"))
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
