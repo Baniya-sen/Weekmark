@@ -29,6 +29,7 @@ export default function EmployerSetupPage() {
         },
       });
       navigate(routes.page_set_password, {
+        replace: true,
         state: { flash: "Company set up. Check your email for the code." },
       });
     } catch (err) {

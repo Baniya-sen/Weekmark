@@ -54,7 +54,7 @@ Short log of what we chose and why.
 
 **Decision:** Email sending goes through an `email_jobs` table in Postgres polled by `jobs/worker.py` (`FOR UPDATE SKIP LOCKED`, max 3 attempts, 5-minute claim timeout). `email_verifications` uses `(purpose, subject_id)` instead of an `employee_id` FK.
 
-**Why:** Keeps HTTP handlers fast and transactional, and lets `verify_org` and `invite` tokens share one verification table.
+**Why:** Keeps HTTP handlers fast and transactional, and lets `verify_org` and `invite_emp` tokens share one verification table.
 
 ## 2026-12-24 — React + Vite frontend served by Python routes
 

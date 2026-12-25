@@ -4,9 +4,6 @@ from sqlalchemy import select, delete
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
-from auth.models import EmailVerification
-from auth.schema import CodeToken
-from auth.tokens import verify_token_hash
 from config import get_configs
 from jobs.queue import enqueue
 from organizations import models, schema
@@ -78,20 +75,13 @@ def create_organization(db: Session, data: schema.CreateOrganization) -> models.
     return new_org
 
 
-def verify_organization(db: Session, data: CodeToken):
-    token_hash = verify_token_hash(data.token)
-    stmt = select(EmailVerification).where(EmailVerification.token_hash == token_hash)
-    verified = db.scalars(stmt).one_or_none()
-    now = datetime.now(timezone.utc)
-
-    if (verified is None or verified.purpose != "verify_org"
-            or verified.used_at or verified.expires_at <= now):
-        raise exception.InvalidToken("Invalid or expired token!")
-
-    org = db.get(models.Organizations, verified.subject_id)
+def verify_organization(db: Session, org_id: int) -> models.Organizations:
+    org = db.scalars(
+        select(models.Organizations)
+        .where(models.Organizations.org_id == org_id)
+    ).one_or_none()
     if org is None:
-        raise exception.InvalidToken("Invalid or expired token")
+        raise exception.OrgDoesNotExists("Organization does not exists")
 
     org.verified = True
-    verified.used_at = now
-    db.commit()
+    return org

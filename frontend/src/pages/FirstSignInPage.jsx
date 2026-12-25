@@ -23,6 +23,7 @@ export default function FirstSignInPage() {
         body: { email: email.trim() },
       });
       navigate(routes.page_set_password, {
+        replace: true,
         state: {
           flash:
             res.message ||

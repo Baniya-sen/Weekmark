@@ -42,7 +42,7 @@ Person and employee are the same row.
 | Field | Type | Rules |
 |---|---|---|
 | `id` | int | primary key |
-| `purpose` | varchar(30) | required (e.g. `verify_org`, `invite`) |
+| `purpose` | varchar(30) | required (e.g. `verify_org`, `invite_emp`) |
 | `subject_id` | int | required (`org_id` or `emp_id` depending on `purpose`) |
 | `token_hash` | varchar(64) | required, unique (SHA-256 hex of 43-char URL-safe token) |
 | `expires_at` | timestamptz | required |
@@ -56,7 +56,7 @@ Postgres-backed queue polled by `jobs/worker.py`.
 | Field | Type | Rules |
 |---|---|---|
 | `id` | int | primary key |
-| `kind` | varchar(30) | required (e.g. `verify_org`, `invite`) |
+| `kind` | varchar(30) | required (e.g. `verify_org`, `invite_emp`) |
 | `subject_id` | int | required |
 | `to_email` | varchar(100) | required |
 | `subject` | varchar(200) | required |

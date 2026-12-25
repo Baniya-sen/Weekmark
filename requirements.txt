@@ -3,3 +3,5 @@ pydantic==2.14.4
 pydantic-settings==2.16.4
 SQLAlchemy==2.0.31
 psycopg[binary]
+pwdlib[argon2]
+redis

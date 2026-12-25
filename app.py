@@ -51,15 +51,3 @@ def index_page(user_session: str | None = Cookie(default=None)):
     if not user_session:
         return RedirectResponse(routes.page_signin, status_code=303)
     return FileResponse("frontend/dist/index.html")
-
-
-@app.get(routes.page_signin)
-def signin_page(user_session: str | None = Cookie(default=None)):
-    if user_session:
-        return RedirectResponse(routes.page_home, status_code=303)
-    return FileResponse("frontend/dist/index.html")
-
-
-@app.get(routes.page_signup)
-def signup_page():
-    return FileResponse("frontend/dist/index.html")

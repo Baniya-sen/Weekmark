@@ -5,6 +5,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from postgres import Base
 
+
 class Employees(Base):
     __tablename__ = "employees"
 

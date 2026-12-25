@@ -18,7 +18,7 @@ routes = get_configs().routes
 def add_org(org: schema.CreateOrganization, response: Response, db: SessionDep):
     try:
         created_org = service.create_organization(db, org)
-        response.set_cookie("code_sent", "1", max_age=24*3600, httponly=True, samesite="lax")
+        response.set_cookie("code_sent", "1", max_age=24 * 3600, httponly=True)
         return created_org
     except exception.DomainTaken as e:
         raise HTTPException(status_code=409, detail=str(e))
@@ -26,16 +26,3 @@ def add_org(org: schema.CreateOrganization, response: Response, db: SessionDep):
         raise HTTPException(status_code=409, detail=str(e))
     except exception.PublicDomain as e:
         raise HTTPException(status_code=400, detail=str(e))
-
-
-@router.post(
-    routes.api_verify_org,
-    response_model=schema.MessageResponse,
-    status_code=status.HTTP_200_OK
-)
-def verify_org(data: CodeToken, db: SessionDep):
-    try:
-        service.verify_organization(db, data)
-    except exception.InvalidToken as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    return {"message": "Organisation verified!"}
