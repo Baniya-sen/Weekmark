@@ -79,5 +79,7 @@ Postgres-backed queue polled by `jobs/worker.py`.
 
 - `organizations.domain` and `employees.email` are unique.
 - Public email domains in `PUBLIC_DOMAINS` cannot create an organization.
-- `POST /auth/account/request-code` is rate-limited to 1 request per minute per `(purpose, subject_id)`.
-- Verification tokens are hashed with SHA-256 before storage; raw tokens are never stored.
+- `POST /auth/request-code` uses a 60-second Redis `nx=True` cooldown (`cooldown:code:{kind}:{subject_id}`) plus a 1-minute DB fallback check.
+- `POST /auth/login` rate-limits failed attempts in Redis (`30/min` per IP, `5/5min` per lowercased email → `429 Too Many Requests`).
+- Active sessions are stored in `user_session` (21-day expiry) and cached fail-open in Redis (`session:{token_hash}` + `user_sessions:{emp_id}`).
+- Verification and session tokens are hashed with SHA-256 before storage; raw tokens are never stored.

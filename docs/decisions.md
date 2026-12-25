@@ -61,3 +61,14 @@ Short log of what we chose and why.
 **Decision:** Frontend is built with React + Vite in `frontend/` (`frontend/dist/`), while FastAPI explicitly defines all page routes (`/`, `/signin`, `/signup`, `/auth/account/first-sign-in/`, `/auth/account/set-password/`) and serves `frontend/dist/index.html` + `/assets`.
 
 **Why:** Single server (`uvicorn app:app --reload` on `:8000`) during development, and Python retains full control over which routes exist and server-side redirects.
+
+
+## 2026-12-26 — Weekmark rename, Postgres + Redis sessions, and rate limiting
+
+**Decision:** Renamed the app to **Weekmark**. Implemented `user_session` in Postgres backed by a fail-open Redis cache (`redis_client.Cache`) storing `session:{token_hash}` (including internal `emp_id` and `org_id` via `SessionUser`) and `user_sessions:{emp_id}` for instant revocation.
+
+**Why:** Fast `<1ms` auth checks on `/`, `/signin`, `/account/me`, and future org-scoped routes while keeping Postgres as the source of truth if Redis is unavailable.
+
+**Decision:** Added Redis `nx=True` 60-second cooldowns on `request-code` (`cooldown:code:{kind}:{subject_id}`) and Redis `INCR`+`EXPIRE` rate limits on `login` (`30/min` per IP, `5/5min` per lowercased email → `429`).
+
+**Why:** Prevents double-click duplicate emails and stops brute-force/bot floods before hitting Postgres or Argon2.
