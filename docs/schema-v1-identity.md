@@ -65,14 +65,15 @@ Postgres-backed queue polled by `jobs/worker.py`.
 | `attempts` | int | required, default `0` (max 3 attempts) |
 | `claimed_at` | timestamptz | nullable, 5-minute stale claim timeout |
 
-## sessions *(Planned — not yet implemented)*
+## user_session
 
 | Field | Type | Rules |
 |---|---|---|
-| `id` | id | primary key, stored in `HttpOnly` cookie |
-| `employee_id` | int | required, foreign key to `employees.emp_id` |
-| `expires_at` | timestamptz | required |
-| `created_at` | timestamptz | required |
+| `id` | int | primary key |
+| `emp_id` | int | required, foreign key to `employees.emp_id` |
+| `token_hash` | varchar(64) | required, unique (SHA-256 hex of 43-char URL-safe token) |
+| `expires_at` | timestamptz | required (21 days from login) |
+| `created_at` | timestamptz | server default `now()` |
 
 ## Rules enforced in code
 
