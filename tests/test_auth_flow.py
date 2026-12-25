@@ -1,0 +1,250 @@
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
+
+from auth.models import EmailVerification, UserSession
+from auth.tokens import get_token_hash
+from config import get_configs
+from employees.models import Employees
+from organizations.models import Organizations
+from tests.conftest import process_next_email_job
+
+routes = get_configs().routes
+
+
+def _register_and_activate_admin(client, db, email="admin@acme.com", name="Acme", password="strongpassword123"):
+    res = client.post(
+        routes.api_create_org,
+        json={"name": name, "registered_email": email, "industry": "IT"},
+    )
+    assert res.status_code == 201, res.text
+    token = process_next_email_job(db)
+    assert token and len(token) == 43
+
+    verify_res = client.post(routes.api_verify_code, json={"token": token})
+    assert verify_res.status_code == 200, verify_res.text
+
+    set_res = client.post(
+        routes.api_set_password,
+        json={"token": token, "password": password},
+    )
+    assert set_res.status_code == 200, set_res.text
+    return token
+
+
+def test_app_config_and_404_handling(client):
+    cfg = client.get("/app-config")
+    assert cfg.status_code == 200
+    data = cfg.json()
+    assert data["page_home"] == routes.page_home
+    assert data["api_login"] == routes.api_login
+
+    # API 404 -> JSON
+    api_404 = client.get("/does-not-exist", headers={"Accept": "application/json"})
+    assert api_404.status_code == 404
+    assert api_404.json()["detail"] == "Not Found"
+
+    # Browser 404 -> HTML
+    html_404 = client.get("/does-not-exist", headers={"Accept": "text/html"})
+    assert html_404.status_code == 404
+    assert "text/html" in html_404.headers["content-type"]
+
+
+def test_organization_validation_and_duplicate_rules(client, db):
+    # Public domain rejected
+    pub = client.post(
+        routes.api_create_org,
+        json={"name": "Personal", "registered_email": "bob@yahoo.com"},
+    )
+    assert pub.status_code == 400
+
+    # Valid org created
+    ok = client.post(
+        routes.api_create_org,
+        json={"name": "Beta Corp", "registered_email": "ceo@beta.com"},
+    )
+    assert ok.status_code == 201
+    assert "code_sent" in ok.cookies
+
+    # Duplicate while unverified (<24h) -> VerificationPending
+    dup_pending = client.post(
+        routes.api_create_org,
+        json={"name": "Beta Corp", "registered_email": "other@beta.com"},
+    )
+    assert dup_pending.status_code == 409
+    assert "verify" in dup_pending.json()["detail"].lower()
+
+    # Complete verification + password
+    token = process_next_email_job(db)
+    assert client.post(routes.api_set_password, json={"token": token, "password": "password123"}).status_code == 200
+
+    # Duplicate after verified -> DomainTaken
+    dup_taken = client.post(
+        routes.api_create_org,
+        json={"name": "Beta Corp", "registered_email": "other@beta.com"},
+    )
+    assert dup_taken.status_code == 409
+    assert "already registered" in dup_taken.json()["detail"].lower()
+
+
+def test_token_replay_and_expiry_blocked(client, db):
+    token = _register_and_activate_admin(client, db, email="owner@replay.com", name="Replay Inc")
+
+    # Replay same token on verify-code and set-password must fail
+    assert client.post(routes.api_verify_code, json={"token": token}).status_code == 400
+    assert client.post(
+        routes.api_set_password,
+        json={"token": token, "password": "anotherpassword123"},
+    ).status_code == 400
+
+    # Expired token must fail
+    org = db.scalars(select(Organizations).where(Organizations.domain == "exp.com")).one_or_none()
+    assert org is None
+    client.post(routes.api_create_org, json={"name": "Exp", "registered_email": "a@exp.com"})
+    exp_token = process_next_email_job(db)
+    row = db.scalars(
+        select(EmailVerification).where(EmailVerification.token_hash == get_token_hash(exp_token))
+    ).one()
+    row.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    db.commit()
+
+    assert client.post(routes.api_verify_code, json={"token": exp_token}).status_code == 400
+    assert client.post(
+        routes.api_set_password,
+        json={"token": exp_token, "password": "password123"},
+    ).status_code == 400
+
+
+def test_request_code_rate_limit_and_no_enumeration(client, db):
+    _register_and_activate_admin(client, db, email="admin@rateco.com", name="Rate Co")
+    org = db.scalars(select(Organizations).where(Organizations.domain == "rateco.com")).one()
+
+    emp = Employees(
+        org_id=org.org_id,
+        email="r@rateco.com",
+        name="Rate User",
+        role="employee",
+        status="invited",
+    )
+    db.add(emp)
+    db.commit()
+
+    # First request enqueues a job
+    r1 = client.post(routes.api_request_code, json={"email": "r@rateco.com"})
+    assert r1.status_code == 200
+    assert process_next_email_job(db) is not None
+
+    # Within 1 minute, a second request-code should not enqueue another job
+    r2 = client.post(routes.api_request_code, json={"email": "r@rateco.com"})
+    assert r2.status_code == 200
+    assert process_next_email_job(db) is None
+
+    # Unknown email returns same 200 generic message and enqueues nothing
+    r3 = client.post(routes.api_request_code, json={"email": "nobody@unknown.com"})
+    assert r3.status_code == 200
+    assert r1.json()["message"] == r3.json()["message"]
+    assert process_next_email_job(db) is None
+
+
+def test_invite_employee_flow_preserves_role(client, db):
+    _register_and_activate_admin(client, db, email="admin@team.com", name="TeamCo")
+    org = db.scalars(select(Organizations).where(Organizations.domain == "team.com")).one()
+
+    emp = Employees(
+        org_id=org.org_id,
+        email="dev@team.com",
+        name="Dev User",
+        role="employee",
+        status="invited",
+    )
+    db.add(emp)
+    db.commit()
+
+    assert client.post(routes.api_request_code, json={"email": "dev@team.com"}).status_code == 200
+    emp_token = process_next_email_job(db)
+    assert emp_token is not None
+
+    assert client.post(
+        routes.api_set_password,
+        json={"token": emp_token, "password": "devpassword123"},
+    ).status_code == 200
+
+    db.refresh(emp)
+    assert emp.status == "active"
+    assert emp.role == "employee"
+    assert emp.pass_hash is not None
+
+
+def test_full_login_me_page_guards_and_logout(client, db):
+    _register_and_activate_admin(
+        client,
+        db,
+        email="lolu@molu.com",
+        name="lolu",
+        password="mypassword123",
+    )
+
+    # Unauthenticated checks
+    assert client.get(routes.page_home).status_code == 303
+    assert client.get(routes.api_me).status_code == 401
+    assert client.get(routes.page_signin).status_code == 200
+
+    # Wrong password rejected
+    bad_login = client.post(
+        routes.api_login,
+        json={"email": "lolu@molu.com", "password": "wrongpassword"},
+    )
+    assert bad_login.status_code == 400
+
+    # Valid login sets HttpOnly session cookie
+    login_res = client.post(
+        routes.api_login,
+        json={"email": "lolu@molu.com", "password": "mypassword123"},
+    )
+    assert login_res.status_code == 200
+    assert "user_session" in login_res.cookies
+
+    # Authenticated /me and page guards
+    me_res = client.get(routes.api_me)
+    assert me_res.status_code == 200
+    assert me_res.json() == {"email": "lolu@molu.com", "name": "lolu", "role": "admin"}
+
+    assert client.get(routes.page_home).status_code == 200
+    assert client.get(routes.page_signin).status_code == 303
+
+    # Logout deletes session from DB and blocks /me
+    logout_res = client.post(routes.api_logout)
+    assert logout_res.status_code == 200
+    assert db.scalars(select(UserSession)).all() == []
+    assert client.get(routes.api_me).status_code == 401
+    assert client.get(routes.page_home).status_code == 303
+
+
+def test_tampered_session_cookie_rejected_and_cleared(client):
+    client.cookies.set("user_session", "forged-token-not-in-database")
+    me_res = client.get(routes.api_me)
+    assert me_res.status_code == 401
+    assert client.get(routes.page_home).status_code == 303
+
+
+def test_automated_bot_abuse_simulation(client, db):
+    _register_and_activate_admin(client, db, email="target@shield.com", name="ShieldCo", password="realpassword123")
+
+    # Bot brute-forcing 20 random/short tokens against verify-code and set-password
+    for i in range(20):
+        fake_token = f"{i:043d}"
+        r1 = client.post(routes.api_verify_code, json={"token": fake_token})
+        r2 = client.post(routes.api_set_password, json={"token": fake_token, "password": "hacked12345"})
+        assert r1.status_code in (400, 422)
+        assert r2.status_code in (400, 422)
+
+    # Bot brute-forcing 10 wrong passwords against login
+    for i in range(10):
+        r = client.post(
+            routes.api_login,
+            json={"email": "target@shield.com", "password": f"guesspassword{i}"},
+        )
+        assert r.status_code == 400
+
+    # No sessions should exist from failed attempts
+    assert db.scalars(select(UserSession)).all() == []

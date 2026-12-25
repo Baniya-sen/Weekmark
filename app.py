@@ -19,7 +19,7 @@ create_all_tables()
 configs = get_configs()
 routes = configs.routes
 
-app = FastAPI()
+app = FastAPI(title="Weekmark")
 app.include_router(auth_router)
 app.include_router(org_router)
 app.mount("/assets", StaticFiles(directory="frontend/dist/assets"), name="assets")

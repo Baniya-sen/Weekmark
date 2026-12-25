@@ -36,7 +36,7 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
         <div>
           <div className="dash-brand">
             <span className="dash-dot" aria-hidden="true" />
-            Trackr
+            Weekmark
           </div>
 
           <nav className="dash-nav" aria-label="Dashboard">
