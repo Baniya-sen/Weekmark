@@ -1,6 +1,5 @@
 from fastapi import APIRouter, status, HTTPException, Response
 
-from auth.schema import CodeToken
 from config import get_configs
 from postgres import SessionDep
 from organizations import schema, service
