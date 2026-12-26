@@ -3,8 +3,7 @@ import time
 from datetime import datetime, timezone, timedelta
 
 from auth.tokens import create_token_for_verify_org
-from email_service import email_heath_check, send_email
-from jobs.models import EmailJob
+from email_service import send_email
 from jobs.queue import dequeue, mark_job_failed
 from postgres import SessionLocal
 

@@ -16,8 +16,10 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 class Base(DeclarativeBase):
     pass
 
+
 def create_all_tables():
     Base.metadata.create_all(bind=engine)
+
 
 def get_db():
     db = SessionLocal()
@@ -25,5 +27,6 @@ def get_db():
         yield db
     finally:
         db.close()
+
 
 SessionDep = Annotated[Session, Depends(get_db)]

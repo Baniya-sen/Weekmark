@@ -1,5 +1,4 @@
 from datetime import datetime
-from pydantic import BaseModel, Field
 
 from sqlalchemy import String, DateTime, func, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column

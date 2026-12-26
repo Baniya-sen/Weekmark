@@ -1,7 +1,7 @@
 import logging
 
 
-def email_heath_check() -> bool:
+def email_health_check() -> bool:
     logging.getLogger("uvicorn.error").info("200: OK")
     return True
 
