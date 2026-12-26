@@ -3,11 +3,14 @@ from datetime import UTC, datetime, timedelta
 from logging import Logger
 from random import uniform
 
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
+from auth.models import TokenVerification
+from config import CacheSessionPrefix as cachePrefix
 from jobs.models import EmailJob
 from postgres import SessionLocal
+from redis_client import cache
 
 logger: Logger = logging.getLogger(__name__)
 
@@ -63,6 +66,17 @@ def mark_job_failed(job_id: int, attempts: int, error: str):
                 if stuck_job.attempts >= 5:
                     stuck_job.failed_at = datetime.now(UTC)
                     stuck_job.next_retry_at = None
+                    cache.delete(
+                        f"{cachePrefix.cooldown}{cachePrefix.code}"
+                        f"{stuck_job.kind}:{stuck_job.subject_id}"
+                    )
+                    db.execute(
+                        delete(TokenVerification).where(
+                            TokenVerification.subject_id == stuck_job.subject_id,
+                            TokenVerification.purpose == stuck_job.kind,
+                            TokenVerification.used_at.is_(None),
+                        )
+                    )
                 else:
                     delay = 30 * (2 ** (attempts - 1))
                     delay *= uniform(0.8, 1.2)

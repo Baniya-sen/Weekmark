@@ -30,14 +30,13 @@ def run_next_job() -> bool:
                 db.commit()
                 return True
 
-            idom_key = f"email-job-{job.id}"
             token = token_for_verify_org(db, job.kind, job.subject_id)
             html_body = job.html_body.replace("{token}", token) if job.html_body else None
             send_email(
                 job.to_email,
                 job.subject,
                 job.body.replace("{token}", token),
-                idom_key,
+                email_idempotent_key,
                 html_body=html_body,
             )
             cache.set(

@@ -34,7 +34,7 @@ def test_worker_processes_job_and_replaces_tokens_in_text_and_html(client, db, m
     to, subject, body, idem_key, html_body = sent[0]
     assert to == "boss@workerco.com"
     assert "WorkerCo" in subject
-    assert idem_key.startswith("email-job-")
+    assert idem_key.startswith(f"{CacheSessionPrefix().idem}{CacheSessionPrefix().email}")
     assert "{token}" not in body
     assert html_body is not None and "{token}" not in html_body
 
@@ -106,7 +106,13 @@ def test_worker_exponential_backoff_dlq_and_last_error(db, monkeypatch):
     # While in backoff, dequeue must skip it
     assert dequeue(db) is None
 
-    # Simulate reaching attempt 5 -> dead-lettered (failed_at set, next_retry_at cleared)
+    # Simulate reaching attempt 5 -> dead-lettered (failed_at set, next_retry_at cleared, cooldown + unused token cleared)
+    prefix = CacheSessionPrefix()
+    cooldown_key = f"{prefix.cooldown}{prefix.code}invite_emp:77"
+    cache.set(cooldown_key, {"sent": True}, ttl=6 * 60 * 60)
+    token_for_verify_org(db, "invite_emp", 77)
+    db.commit()
+
     job.attempts = 5
     job.next_retry_at = datetime.now(UTC) - timedelta(seconds=1)
     db.commit()
@@ -118,6 +124,13 @@ def test_worker_exponential_backoff_dlq_and_last_error(db, monkeypatch):
     assert job.next_retry_at is None
     assert job.claimed_at is None
     assert job.last_error == "Final SMTP error"
+    assert cache.get(cooldown_key) is None
+    assert db.scalars(
+        select(TokenVerification).where(
+            TokenVerification.purpose == "invite_emp",
+            TokenVerification.subject_id == 77,
+        )
+    ).one_or_none() is None
     assert dequeue(db) is None
 
 
