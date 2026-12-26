@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
@@ -105,7 +105,7 @@ def test_token_replay_and_expiry_blocked(client, db):
     row = db.scalars(
         select(TokenVerification).where(TokenVerification.token_hash == get_token_hash(exp_token))
     ).one()
-    row.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    row.expires_at = datetime.now(UTC) - timedelta(minutes=1)
     db.commit()
 
     assert client.post(routes.api_verify_code, json={"token": exp_token}).status_code == 400
@@ -259,6 +259,7 @@ def test_automated_bot_abuse_simulation(client, db):
 
 def test_redis_cache_hit_backfill_logout_and_fail_open(client, db):
     import redis
+
     from config import CacheSessionPrefix
     from redis_client import cache
 
@@ -316,6 +317,7 @@ def test_redis_cache_hit_backfill_logout_and_fail_open(client, db):
 
 def test_double_click_request_code_only_enqueues_once(client, db):
     from concurrent.futures import ThreadPoolExecutor
+
     from jobs.models import EmailJob
 
     _register_and_activate_admin(client, db, email="admin@dbl.com", name="DoubleClick")

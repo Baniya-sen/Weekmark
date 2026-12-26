@@ -1,9 +1,8 @@
-from fastapi import APIRouter, status, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Response, status
 
 from config import get_configs
+from organizations import exception, schema, service
 from postgres import SessionDep
-from organizations import schema, service
-from organizations import exception
 
 router = APIRouter()
 routes = get_configs().routes

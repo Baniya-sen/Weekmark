@@ -54,7 +54,7 @@ class Cache:
             logger.warning(
                 "Cache delete failed (%s): %s", keys, e
             )
-            return None
+            return
 
     def get_set(self, key: str) -> "set[str]":
         try:
@@ -73,7 +73,7 @@ class Cache:
             logger.warning(
                 "Cache set add failed (%s): (%s): %s", key, value, e
             )
-            return None
+            return
 
     def remove_from_set(self, key: str, value: str) -> None:
         try:
@@ -82,7 +82,7 @@ class Cache:
             logger.warning(
                 "Cache set remove failed (%s): (%s): %s", key, value, e
             )
-            return None
+            return
 
     def increase(self, key: str, ttl: int):
         try:
@@ -93,7 +93,7 @@ class Cache:
             logger.warning(
                 "Cache increase failed (%s): %s", key, e
             )
-            return None
+            return
 
 
 cache = Cache(get_configs().redis_database)

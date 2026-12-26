@@ -1,5 +1,5 @@
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,7 +17,7 @@ def _utc_result_processor(self, dialect, coltype):
     def process(value):
         dt = proc(value)
         if dt is not None and dt.tzinfo is None:
-            return dt.replace(tzinfo=timezone.utc)
+            return dt.replace(tzinfo=UTC)
         return dt
 
     return process
@@ -31,11 +31,11 @@ os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB_PATH}"
 os.environ["REDIS_DATABASE"] = "redis://localhost:6379/0"
 os.environ["APP_ENV"] = "development"
 
-from app import app  # noqa: E402
-from auth.tokens import token_for_verify_org  # noqa: E402
-from jobs.queue import dequeue  # noqa: E402
-from postgres import Base, SessionLocal, engine  # noqa: E402
-from redis_client import cache  # noqa: E402
+from app import app
+from auth.tokens import token_for_verify_org
+from jobs.queue import dequeue
+from postgres import Base, SessionLocal, engine
+from redis_client import cache
 
 
 class FakeRedis:
@@ -121,6 +121,6 @@ def process_next_email_job(db) -> str | None:
     if not job:
         return None
     token = token_for_verify_org(db, job.kind, job.subject_id)
-    job.sent_at = datetime.now(timezone.utc)
+    job.sent_at = datetime.now(UTC)
     db.commit()
     return token
