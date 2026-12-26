@@ -32,7 +32,7 @@ os.environ["REDIS_DATABASE"] = "redis://localhost:6379/0"
 os.environ["APP_ENV"] = "development"
 
 from app import app  # noqa: E402
-from auth.tokens import create_token_for_verify_org  # noqa: E402
+from auth.tokens import token_for_verify_org  # noqa: E402
 from jobs.queue import dequeue  # noqa: E402
 from postgres import Base, SessionLocal, engine  # noqa: E402
 from redis_client import cache  # noqa: E402
@@ -120,7 +120,7 @@ def process_next_email_job(db) -> str | None:
     job = dequeue(db)
     if not job:
         return None
-    token = create_token_for_verify_org(db, job.kind, job.subject_id)
+    token = token_for_verify_org(db, job.kind, job.subject_id)
     job.sent_at = datetime.now(timezone.utc)
     db.commit()
     return token

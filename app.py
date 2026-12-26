@@ -1,18 +1,14 @@
 import logging
+
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, RedirectResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from auth.router import Current_User_Optional
+from auth.router import router as auth_router
 from config import get_configs
-from postgres import create_all_tables
-from auth.router import router as auth_router, Current_User_Optional
 from organizations.router import router as org_router
-
-# Import to register these tables
-from organizations import models as org_models
-from employees import models as employee_models
-from auth import models as auth_models
-from jobs import models as job_models
+from postgres import create_all_tables
 
 create_all_tables()
 

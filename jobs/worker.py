@@ -1,17 +1,19 @@
 import logging
 import time
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime
 
-from auth.tokens import create_token_for_verify_org
+from auth.tokens import token_for_verify_org
+from config import CacheSessionPrefix as cachePrefix
 from email_service import send_email
 from jobs.queue import dequeue, mark_job_failed
 from postgres import SessionLocal
+from redis_client import cache
 
 logging.basicConfig(level=logging.INFO)
+logger: logging.Logger = logging.getLogger(__name__)
 
 
 def run_next_job() -> bool:
-    """Claim and send one email job; exponential backoff on failure."""
     job = None
 
     try:
@@ -21,17 +23,37 @@ def run_next_job() -> bool:
             if not job:
                 return False
 
-            token = create_token_for_verify_org(db, job.kind, job.subject_id)
-            send_email(job.to_email, job.subject, job.body.replace("{token}", token))
-            job.sent_at = datetime.now(timezone.utc)
+            # Idempotent key marks it done
+            email_idempotent_key = f"{cachePrefix.idem}{cachePrefix.email}{job.id}"
+            if cache.get(email_idempotent_key):
+                job.sent_at = datetime.now(UTC)
+                db.commit()
+                return True
+
+            idom_key = f"email-job-{job.id}"
+            token = token_for_verify_org(db, job.kind, job.subject_id)
+            html_body = job.html_body.replace("{token}", token) if job.html_body else None
+            send_email(
+                job.to_email,
+                job.subject,
+                job.body.replace("{token}", token),
+                idom_key,
+                html_body=html_body,
+            )
+            cache.set(
+                email_idempotent_key,
+                {"verification_email": "sent"},
+                ttl=6 * 60 * 60,
+            )
+            job.sent_at = datetime.now(UTC)
             db.commit()
             return True
 
     except Exception as e:
         if job:
-            mark_job_failed(job.id, job.attempts)
+            mark_job_failed(job.id, job.attempts, str(e))
 
-        logging.exception("Jobs failed, will retry! %s", str(e))
+        logger.exception("Jobs failed, will retry! %s", str(e))
         return False
 
 

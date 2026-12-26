@@ -1,4 +1,6 @@
 from functools import lru_cache
+from typing import ClassVar
+
 from pydantic import BaseModel
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -26,6 +28,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     app_env: str = "production"
+    app_base_url: str = "http://127.0.0.1:8000"
     database_url: str
     redis_database: str
     routes: RouteSettings = RouteSettings()
@@ -36,16 +39,16 @@ class Settings(BaseSettings):
 
 
 class CacheSessionPrefix:
-    s_prefix: str = "session:"
-    u_prefix: str = "user_sessions:"
-    cooldown: str = "cooldown:"
-    rl: str = "ratelimit:"
-    email: str = "email:"
-    code: str = "code:"
-    ip: str = "ip:"
+    s_prefix: ClassVar[str] = "session:"
+    u_prefix: ClassVar[str] = "user_sessions:"
+    cooldown: ClassVar[str] = "cooldown:"
+    rl: ClassVar[str] = "ratelimit:"
+    email: ClassVar[str] = "email:"
+    code: ClassVar[str] = "code:"
+    ip: ClassVar[str] = "ip:"
+    idem: ClassVar[str] = "idempotent:"
 
 
 @lru_cache
 def get_configs() -> Settings:
-    # noinspection PyArgumentList
     return Settings()

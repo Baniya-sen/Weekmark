@@ -1,14 +1,13 @@
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select, delete
-from sqlalchemy.orm import Session
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
-from config import get_configs
-from jobs.queue import enqueue
-from organizations import models, schema
-from organizations import exception
 from employees import models as emp_models
+from jobs.queue import enqueue
+from organizations import exception, models, schema
+from organizations.format import verify_org_email
 
 PUBLIC_DOMAINS = {
     "googlemail.com", "yahoo.com", "yahoo.in",
@@ -18,7 +17,7 @@ PUBLIC_DOMAINS = {
 
 
 def create_organization(db: Session, data: schema.CreateOrganization) -> models.Organizations:
-    domain = str(data.registered_email).lower().split("@")[-1]
+    domain = data.registered_email.lower().split("@")[-1]
     stmt = select(models.Organizations).where(models.Organizations.domain == domain)
     org = db.scalars(stmt).one_or_none()
 
@@ -29,7 +28,7 @@ def create_organization(db: Session, data: schema.CreateOrganization) -> models.
         if org.verified:
             raise exception.DomainTaken("Domain already registered!")
 
-        expired = datetime.now(timezone.utc) - org.created_at > timedelta(hours=24)
+        expired = datetime.now(UTC) - org.created_at > timedelta(hours=24)
         if not expired:
             raise exception.VerificationPending("Check your email to verify!")
 
@@ -40,7 +39,7 @@ def create_organization(db: Session, data: schema.CreateOrganization) -> models.
     new_org = models.Organizations(
         name=data.name.strip(),
         domain=domain,
-        registered_email=str(data.registered_email).strip().lower(),
+        registered_email=data.registered_email.strip().lower(),
         industry=data.industry,
     )
 
@@ -57,15 +56,15 @@ def create_organization(db: Session, data: schema.CreateOrganization) -> models.
                 status="invited"
             )
         )
-        set_pw_path = get_configs().routes.page_set_password
+        subject, text_body, html_body = verify_org_email(new_org.name)
         enqueue(
             db,
             kind="verify_org",
             subject_id=new_org.org_id,
             to_email=new_org.registered_email,
-            subject="Verify your organisation",
-            body="Your token: {token} OR open the link: "
-                 f"http://127.0.0.1:8000{set_pw_path}?token={{token}}"
+            subject=subject,
+            body=text_body,
+            html_body=html_body,
         )
         db.commit()
     except IntegrityError:

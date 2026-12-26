@@ -1,9 +1,9 @@
 from pwdlib import PasswordHash
-
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from employees import models, exception, schema
+from auth import schema as auth_schema
+from employees import exception, models
 
 password_hash = PasswordHash.recommended()
 
@@ -53,7 +53,7 @@ def activate_user_with_password(
     emp.role = role if role else emp.role
 
 
-def verify_user_login(db: Session, data: schema.LoginEmailPass) -> models.Employees:
+def verify_user_login(db: Session, data: auth_schema.LoginEmailPass) -> models.Employees:
     emp = get_user_by_email(db, data.email)
     if (
             emp.status != "active" or

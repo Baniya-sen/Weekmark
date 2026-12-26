@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
-from auth.models import EmailVerification, UserSession
+from auth.models import TokenVerification, UserSession
 from auth.tokens import get_token_hash
 from config import get_configs
 from employees.models import Employees
@@ -103,7 +103,7 @@ def test_token_replay_and_expiry_blocked(client, db):
     client.post(routes.api_create_org, json={"name": "Exp", "registered_email": "a@exp.com"})
     exp_token = process_next_email_job(db)
     row = db.scalars(
-        select(EmailVerification).where(EmailVerification.token_hash == get_token_hash(exp_token))
+        select(TokenVerification).where(TokenVerification.token_hash == get_token_hash(exp_token))
     ).one()
     row.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
     db.commit()

@@ -1,26 +1,32 @@
-from datetime import datetime, timedelta, timezone
-from random import uniform
 import logging
+from datetime import UTC, datetime, timedelta
+from logging import Logger
+from random import uniform
 
-from sqlalchemy import select, or_
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
+
 from jobs.models import EmailJob
 from postgres import SessionLocal
 
+logger: Logger = logging.getLogger(__name__)
+
 
 def enqueue(db: Session, **fields) -> None:
+    """Queue the email job so workers pick later"""
     db.add(EmailJob(**fields))
 
 
 def dequeue(db: Session) -> EmailJob | None:
-    """Claim the next due job using a 5-min visibility timeout and backoff check."""
-    now = datetime.now(timezone.utc)
+    """Pop the next job using a 5-min visibility timeout"""
+    now = datetime.now(UTC)
 
+    # Filter only jobs that have attempts less than 5, with no one to claim, and not failed
     job = db.scalars(
         select(EmailJob)
         .where(
             EmailJob.sent_at.is_(None),
-            EmailJob.attempts < 3,
+            EmailJob.attempts < 5,
             or_(
                 EmailJob.claimed_at.is_(None),
                 EmailJob.claimed_at < now - timedelta(minutes=5)
@@ -28,7 +34,8 @@ def dequeue(db: Session) -> EmailJob | None:
             or_(
                 EmailJob.next_retry_at.is_(None),
                 EmailJob.next_retry_at <= now
-            )
+            ),
+            EmailJob.failed_at.is_(None)
         )
         .order_by(EmailJob.id)
         .limit(1)
@@ -43,17 +50,26 @@ def dequeue(db: Session) -> EmailJob | None:
     return job
 
 
-def mark_job_failed(job_id, attempts):
-    """Release the claim and schedule exponential backoff with jitter."""
+def mark_job_failed(job_id: int, attempts: int, error: str):
+    """Clear the 5-min hold and add exponential backoff with jitter."""
     try:
         with SessionLocal() as db:
             stuck_job = db.get(EmailJob, job_id)
             if stuck_job:
-                delay = 5 * (2 ** (attempts - 1))
-                delay *= uniform(0.8, 1.2)
+                stuck_job.last_error = error[:500]
                 stuck_job.claimed_at = None
-                stuck_job.next_retry_at = datetime.now(timezone.utc) + timedelta(seconds=delay)
+
+                # If attempts are 5 or more, move to dead-lettered
+                if stuck_job.attempts >= 5:
+                    stuck_job.failed_at = datetime.now(UTC)
+                    stuck_job.next_retry_at = None
+                else:
+                    delay = 30 * (2 ** (attempts - 1))
+                    delay *= uniform(0.8, 1.2)
+                    stuck_job.next_retry_at = datetime.now(UTC) + timedelta(seconds=delay)
+
                 db.commit()
+
     except Exception as db_err:
-        logging.exception("Failed to update retry state for job (%s): %s", job_id, db_err)
+        logger.exception("Failed to update retry state for job (%s): %s", job_id, db_err)
 

@@ -20,14 +20,14 @@ class SetPassword(CodeToken):
 class SessionUser(RegisteredEmail):
     emp_id: int
     org_id: int
-    name: str = Field(default=None, max_length=200)
-    role: str = Field(default=None, max_length=200)
+    name: str = Field(default="", max_length=200)
+    role: str = Field(default="", max_length=200)
 
 
 class UserMeDetails(RegisteredEmail):
-    name: str = Field(default=None, max_length=200)
-    role: str = Field(default=None, max_length=200)
+    name: str = Field(default="", max_length=200)
+    role: str = Field(default="", max_length=200)
 
 
 class MessageResponse(BaseModel):
-    message: str = Field(default=None, max_length=200)
+    message: str = Field(default="", max_length=200)

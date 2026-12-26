@@ -1,36 +1,37 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from auth import models, schema, exception
+from auth import exception, models, schema
 from auth import tokens as token_service
-from config import get_configs, CacheSessionPrefix as cachePrefix
+from auth.format import request_code_email
+from config import CacheSessionPrefix as cachePrefix
+from employees import exception as emp_exception
+from employees import service as emp_services
+from jobs.queue import enqueue
 from organizations import models as org_models
 from organizations import service as org_service
-from employees import service as emp_services
-from employees import exception as emp_exception
 from redis_client import cache
-from jobs.queue import enqueue
 
 
-def does_user_exist(db: Session, email: str) -> None:
+def does_user_exist(db: Session, email: str) -> bool:
     email = email.lower()
     employee = emp_services.get_user_by_email(db, email)
     return employee is not None
 
 
-def is_token_verified(db: Session, data: schema.CodeToken) -> models.EmailVerification:
+def is_token_verified(db: Session, data: schema.CodeToken) -> models.TokenVerification:
     token_hash = token_service.get_token_hash(data.token)
     token_hash_row = db.scalars(
         select(
-            models.EmailVerification
+            models.TokenVerification
         )
         .where(
-            models.EmailVerification.token_hash == token_hash,
-            models.EmailVerification.used_at.is_(None),
-            models.EmailVerification.expires_at > datetime.now(timezone.utc)
+            models.TokenVerification.token_hash == token_hash,
+            models.TokenVerification.used_at.is_(None),
+            models.TokenVerification.expires_at > datetime.now(UTC)
         )
     ).one_or_none()
 
@@ -42,7 +43,7 @@ def is_token_verified(db: Session, data: schema.CodeToken) -> models.EmailVerifi
 
 def verify_and_save_pass(db: Session, data: schema.SetPassword) -> None:
     token_hash_row = is_token_verified(db, data)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     purpose = token_hash_row.purpose
 
     if ["verify_org", "invite_emp"].__contains__(purpose):
@@ -66,7 +67,7 @@ def request_code_to_verify(db: Session, email: str) -> None:
         employee = emp_services.get_user_by_email(db, email)
     except emp_exception.EmpDoesNotExists:
         employee = None
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     if employee:
         if employee.status != "invited":
@@ -91,35 +92,38 @@ def request_code_to_verify(db: Session, email: str) -> None:
 
         kind, subject_id = "verify_org", org.org_id
 
+    hold_resend = 6 * 60 * 60
+
     if not cache.set(
         key=f"{cachePrefix.cooldown}{cachePrefix.code}{kind}:{subject_id}",
         value={"sent": True},
-        ttl=60,
+        ttl=hold_resend,
         nx=True
     ):
         return
 
     recent = db.scalars(
         select(
-            models.EmailVerification
+            models.TokenVerification
         )
         .where(
-            models.EmailVerification.purpose == kind,
-            models.EmailVerification.subject_id == subject_id,
-            models.EmailVerification.created_at > now - timedelta(minutes=1)
+            models.TokenVerification.purpose == kind,
+            models.TokenVerification.subject_id == subject_id,
+            models.TokenVerification.created_at > now - timedelta(seconds=hold_resend)
         )
         .limit(1)
     ).first()
     if recent: return
 
-    set_pw_path = get_configs().routes.page_set_password
+    subject, text_body, html_body = request_code_email(kind)
     enqueue(
         db,
         kind=kind,
         subject_id=subject_id,
         to_email=email,
-        subject="Set Your Password",
-        body=f"Set your password: http://127.0.0.1:8000{set_pw_path}?token={{token}}",
+        subject=subject,
+        body=text_body,
+        html_body=html_body,
     )
     db.commit()
 
@@ -137,7 +141,7 @@ def verify_user_login(db: Session, data: schema.LoginEmailPass, ip: str) -> str:
         new_session = models.UserSession(
             emp_id=emp.emp_id,
             token_hash=token_hash,
-            expires_at=datetime.now(timezone.utc) + timedelta(days=21)
+            expires_at=datetime.now(UTC) + timedelta(days=21)
         )
         db.add(new_session)
         db.commit()
@@ -179,7 +183,7 @@ def get_user_session_from_db(db, token):
     return saved_session
 
 
-def user_logout(token: str, db: Session):
+def user_logout(token: str | None, db: Session):
     if token is None:
         return
 
@@ -200,7 +204,7 @@ def get_user_me_detail(token: str, db: Session) -> schema.SessionUser:
         return schema.SessionUser(**cache_hit)
 
     saved_session = get_user_session_from_db(db, token)
-    if not saved_session or saved_session.expires_at <= datetime.now(timezone.utc):
+    if not saved_session or saved_session.expires_at <= datetime.now(UTC):
         raise exception.SessionTempered("Invalid or expired session!")
 
     try:
@@ -208,7 +212,7 @@ def get_user_me_detail(token: str, db: Session) -> schema.SessionUser:
         if employee.status != "active":
             raise exception.SessionTempered("This session is stale!")
 
-        ttl = int((saved_session.expires_at - datetime.now(timezone.utc)).total_seconds())
+        ttl = int((saved_session.expires_at - datetime.now(UTC)).total_seconds())
         cache.set(
             key=f"{cachePrefix.s_prefix}{saved_session.token_hash}",
             value={

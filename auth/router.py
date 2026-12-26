@@ -1,12 +1,12 @@
 from typing import Annotated
 
-from fastapi import APIRouter, status, Cookie, HTTPException, Request, Response, Depends
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from fastapi.responses import FileResponse, RedirectResponse
 
-from auth import schema, service, exception
-from organizations import exception as org_exception
-from employees import exception as emp_exception
+from auth import exception, schema, service
 from config import get_configs
+from employees import exception as emp_exception
+from organizations import exception as org_exception
 from postgres import SessionDep
 
 router = APIRouter()
@@ -78,7 +78,7 @@ def set_password(data: schema.SetPassword, db: SessionDep):
     status_code=status.HTTP_200_OK
 )
 def request_code_to_verify_user(data: schema.RegisteredEmail, db: SessionDep):
-    service.request_code_to_verify(db, str(data.email))
+    service.request_code_to_verify(db, data.email)
     return {"message": "If that email is waiting for a password, we've sent a code."}
 
 
