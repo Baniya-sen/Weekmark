@@ -153,7 +153,7 @@ def verify_user_login(db: Session, data: schema.LoginEmailPass, ip: str) -> str:
         db.add(new_session)
         db.commit()
 
-        cache.set(
+        cache.set_key_with_set_in_pipe(
             key=f"{cachePrefix.s_prefix}{token_hash}",
             value={
                 "emp_id": emp.emp_id,
@@ -162,14 +162,11 @@ def verify_user_login(db: Session, data: schema.LoginEmailPass, ip: str) -> str:
                 "name": emp.name,
                 "role": emp.role,
             },
-            ttl=AppLimits.session_sec
+            ttl=AppLimits.session_sec,
+            set_key=f"{cachePrefix.u_prefix}{emp.emp_id}",
+            set_value=token_hash,
+            delete_key=f"{cachePrefix.rl}{cachePrefix.email}{emp.email}"
         )
-        cache.add_to_set(
-            key=f"{cachePrefix.u_prefix}{emp.emp_id}",
-            value=token_hash,
-            ttl=AppLimits.session_sec
-        )
-        cache.delete(f"{cachePrefix.rl}{cachePrefix.email}{emp.email}")
         return raw_token
 
     except emp_exception.EmpDoesNotExists:
@@ -227,7 +224,7 @@ def get_user_me_detail(token: str, db: Session) -> schema.SessionUser:
             raise exception.SessionTempered("This session is stale!")
 
         ttl = int((saved_session.expires_at - datetime.now(UTC)).total_seconds())
-        cache.set(
+        cache.set_key_with_set_in_pipe(
             key=f"{cachePrefix.s_prefix}{saved_session.token_hash}",
             value={
                 "emp_id": employee.emp_id,
@@ -236,12 +233,9 @@ def get_user_me_detail(token: str, db: Session) -> schema.SessionUser:
                 "name": employee.name,
                 "role": employee.role,
             },
-            ttl=ttl
-        )
-        cache.add_to_set(
-            key=f"{cachePrefix.u_prefix}{employee.emp_id}",
-            value=saved_session.token_hash,
-            ttl=ttl
+            ttl=ttl,
+            set_key=f"{cachePrefix.u_prefix}{employee.emp_id}",
+            set_value=saved_session.token_hash
         )
 
         return schema.SessionUser(

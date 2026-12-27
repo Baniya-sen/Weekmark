@@ -70,8 +70,10 @@ class Cache:
         if ttl <= 0: return
 
         try:
-            self._r.sadd(key, value)
-            self._r.expire(key, ttl)
+            with self._r.pipeline() as pipe:
+                pipe.sadd(key, value)
+                pipe.expire(key, ttl)
+                pipe.execute()
         except redis.RedisError as e:
             logger.warning(
                 "Cache set add failed (%s): (%s): %s", key, value, e
@@ -95,6 +97,34 @@ class Cache:
         except redis.RedisError as e:
             logger.warning(
                 "Cache increase failed (%s): %s", key, e
+            )
+            return
+
+    def set_key_with_set_in_pipe(
+            self,
+            key: str,
+            value: dict,
+            ttl: int,
+            set_key: str,
+            set_value: str,
+            delete_key: str | None = None
+    ) -> None:
+        if ttl <= 0:
+            return
+
+        try:
+            payload = json.dumps(value)
+            with self._r.pipeline() as pipe:
+                pipe.set(key, payload, ex=ttl)
+                pipe.sadd(set_key, set_value)
+                pipe.expire(set_key, ttl)
+                if delete_key:
+                    pipe.delete(delete_key)
+                pipe.execute()
+        except redis.RedisError as e:
+            logger.warning(
+                "Cache set key with set failed (%s), (%s), (%s): %s",
+                key, set_key, set_value, e
             )
             return
 

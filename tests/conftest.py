@@ -94,6 +94,18 @@ class FakeRedis:
             def __exit__(self, *args):
                 return False
 
+            def set(self, key: str, value: str, ex: int | None = None, nx: bool = False):
+                self._ops.append(lambda: parent.set(key, value, ex=ex, nx=nx))
+                return self
+
+            def sadd(self, key: str, *values: str):
+                self._ops.append(lambda: parent.sadd(key, *values))
+                return self
+
+            def expire(self, key: str, ttl: int):
+                self._ops.append(lambda: parent.expire(key, ttl))
+                return self
+
             def delete(self, *keys: str):
                 self._ops.append(lambda: parent.delete(*keys))
                 return self
