@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from auth import exception, models, schema
 from auth import tokens as token_service
 from auth.format import request_code_email
+from config import AppLimits, EmpRole, EmpStatus, TokenPurpose
 from config import CacheSessionPrefix as cachePrefix
 from employees import exception as emp_exception
 from employees import service as emp_services
@@ -46,12 +47,12 @@ def verify_and_save_pass(db: Session, data: schema.SetPassword) -> None:
     now = datetime.now(UTC)
     purpose = token_hash_row.purpose
 
-    if ["verify_org", "invite_emp"].__contains__(purpose):
-        if purpose == "verify_org":
+    if purpose in (TokenPurpose.verify_org, TokenPurpose.invite_emp):
+        if purpose == TokenPurpose.verify_org:
             org = org_service.verify_organization(db, token_hash_row.subject_id)
             admin = emp_services.get_user_by_email(db, org.registered_email)
             emp_id = admin.emp_id
-            role = "admin"
+            role = EmpRole.admin
         else:
             emp_id = token_hash_row.subject_id
             role = None
@@ -70,12 +71,12 @@ def request_code_to_verify(db: Session, email: str) -> None:
     now = datetime.now(UTC)
 
     if employee:
-        if employee.status != "invited":
+        if employee.status != EmpStatus.invited:
             return
         if employee.invite_expires_at and employee.invite_expires_at <= now:
             return
 
-        kind, subject_id = "invite_emp", employee.emp_id
+        kind, subject_id = TokenPurpose.invite_emp, employee.emp_id
 
     else:
         org = db.scalars(
@@ -90,9 +91,9 @@ def request_code_to_verify(db: Session, email: str) -> None:
 
         if org is None: return
 
-        kind, subject_id = "verify_org", org.org_id
+        kind, subject_id = TokenPurpose.verify_org, org.org_id
 
-    hold_resend = 6 * 60 * 60
+    hold_resend = AppLimits.resend_cooldown_sec
 
     if not cache.set(
         key=f"{cachePrefix.cooldown}{cachePrefix.code}{kind}:{subject_id}",
@@ -133,7 +134,7 @@ def verify_user_login(db: Session, data: schema.LoginEmailPass, ip: str) -> str:
     try:
         ip_tries = cache.get_count(f"{cachePrefix.rl}{cachePrefix.ip}{ip}")
         email_tries = cache.get_count(f"{cachePrefix.rl}{cachePrefix.email}{data.email.lower()}")
-        if ip_tries >= 30 or email_tries >= 5:
+        if ip_tries >= AppLimits.login_ip_max or email_tries >= AppLimits.login_email_max:
             raise exception.TooManyLoginAttempts("Too many login attempts, try again later.")
 
         emp = emp_services.verify_user_login(db, data)
@@ -146,7 +147,7 @@ def verify_user_login(db: Session, data: schema.LoginEmailPass, ip: str) -> str:
             email=emp.email,
             role=emp.role,
             token_hash=token_hash,
-            expires_at=datetime.now(UTC) + timedelta(days=21)
+            expires_at=datetime.now(UTC) + timedelta(seconds=AppLimits.session_sec)
         )
         db.add(new_session)
         db.commit()
@@ -160,19 +161,19 @@ def verify_user_login(db: Session, data: schema.LoginEmailPass, ip: str) -> str:
                 "name": emp.name,
                 "role": emp.role,
             },
-            ttl=21 * 24 * 60 * 60
+            ttl=AppLimits.session_sec
         )
         cache.add_to_set(
             key=f"{cachePrefix.u_prefix}{emp.emp_id}",
             value=token_hash,
-            ttl=21 * 24 * 60 * 60
+            ttl=AppLimits.session_sec
         )
         cache.delete(f"{cachePrefix.rl}{cachePrefix.email}{emp.email}")
         return raw_token
 
     except emp_exception.EmpDoesNotExists:
-        cache.increase(f"{cachePrefix.rl}{cachePrefix.ip}{ip}", 60)
-        cache.increase(f"{cachePrefix.rl}{cachePrefix.email}{data.email.lower()}", 5 * 60)
+        cache.increase(f"{cachePrefix.rl}{cachePrefix.ip}{ip}", AppLimits.login_ip_sec)
+        cache.increase(f"{cachePrefix.rl}{cachePrefix.email}{data.email.lower()}", AppLimits.login_email_sec)
         raise exception.WrongEmailOrPass("Email or Pass is wrong!")
     except IntegrityError:
         db.rollback()
@@ -214,7 +215,7 @@ def get_user_me_detail(token: str, db: Session) -> schema.SessionUser:
 
     try:
         employee = emp_services.get_user_by_id(db, saved_session.emp_id)
-        if employee.status != "active":
+        if employee.status != EmpStatus.active:
             raise exception.SessionTempered("This session is stale!")
 
         ttl = int((saved_session.expires_at - datetime.now(UTC)).total_seconds())

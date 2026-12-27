@@ -3,7 +3,7 @@ import logging
 
 import redis
 
-from config import get_configs
+from config import AppLimits, get_configs
 
 logger = logging.getLogger(__name__)
 
@@ -13,8 +13,8 @@ class Cache:
         self._r: redis.Redis = redis.from_url(
             url=redis_url,
             decode_responses=True,
-            socket_connect_timeout=2,
-            socket_timeout=2
+            socket_connect_timeout=AppLimits.redis_timeout_sec,
+            socket_timeout=AppLimits.redis_timeout_sec
         )
 
     def get(self, key: str) -> dict | None:

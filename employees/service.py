@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from auth import schema as auth_schema
+from config import AppLimits, EmpRole, EmpStatus, TokenPurpose
 from config import CacheSessionPrefix as cachePrefix
 from employees import exception, models, schema
 from employees.format import invite_employee_email
@@ -51,10 +52,10 @@ def activate_user_with_password(
     if emp is None:
         raise exception.EmpDoesNotExists("Employee does not exists!")
 
-    if emp.pass_hash is not None or emp.status != "invited":
+    if emp.pass_hash is not None or emp.status != EmpStatus.invited:
         raise exception.EmpAlreadyActive("Employee already active or deleted!")
 
-    emp.status = "active"
+    emp.status = EmpStatus.active
     emp.pass_hash = password_hash.hash(pass_hash)
     emp.role = role if role else emp.role
 
@@ -62,7 +63,7 @@ def activate_user_with_password(
 def verify_user_login(db: Session, data: auth_schema.LoginEmailPass) -> models.Employees:
     emp = get_user_by_email(db, data.email)
     if (
-            emp.status != "active" or
+            emp.status != EmpStatus.active or
             not emp.pass_hash or
             not password_hash.verify(data.password, emp.pass_hash)
     ):
@@ -88,7 +89,7 @@ def invite_employee(
     email = invite_details.email.strip().lower()
     cache_key = f"{cachePrefix.rl}{admin.org_id}{email}"
     rate_limit_email_invite = cache.get_count(cache_key)
-    if rate_limit_email_invite >= 5:
+    if rate_limit_email_invite >= AppLimits.invite_retry_max:
         raise exception.TooManyInviteRetries("Too many add employee re-tries!")
 
     already_exists = db.scalars(
@@ -109,8 +110,8 @@ def invite_employee(
             .where(
                 models.Employees.org_id == admin.org_id,
                 models.Employees.emp_id == invite_details.manager_id,
-                models.Employees.role.in_(("manager", "admin")),
-                models.Employees.status != "deleted"
+                models.Employees.role.in_((EmpRole.manager, EmpRole.admin)),
+                models.Employees.status != EmpStatus.deleted
             )
         ).one_or_none()
         if not manager:
@@ -121,11 +122,11 @@ def invite_employee(
         org_id=admin.org_id,
         name=invite_details.name.strip(),
         role=invite_details.role,
-        status="invited",
+        status=EmpStatus.invited,
         industry=invite_details.industry if invite_details.industry else None,
         label=invite_details.label if invite_details.label else None,
         manager_id=invite_details.manager_id if invite_details.manager_id else None,
-        invite_expires_at=datetime.now(UTC) + timedelta(hours=24)
+        invite_expires_at=datetime.now(UTC) + timedelta(seconds=AppLimits.invite_expire_sec)
     )
 
     db.add(new_employee)
@@ -135,7 +136,7 @@ def invite_employee(
     subject, text_body, html_body = invite_employee_email(new_employee.name, admin.name)
     enqueue(
         db,
-        kind="invite_emp",
+        kind=TokenPurpose.invite_emp,
         subject_id=new_employee.emp_id,
         to_email=new_employee.email,
         subject=subject,

@@ -3,6 +3,7 @@ import time
 from datetime import UTC, datetime
 
 from auth.tokens import token_for_verify_org
+from config import AppLimits
 from config import CacheSessionPrefix as cachePrefix
 from email_service import send_email
 from jobs.queue import dequeue, mark_job_failed
@@ -42,7 +43,7 @@ def run_next_job() -> bool:
             cache.set(
                 email_idempotent_key,
                 {"verification_email": "sent"},
-                ttl=6 * 60 * 60,
+                ttl=AppLimits.resend_cooldown_sec,
             )
             job.sent_at = datetime.now(UTC)
             db.commit()
@@ -62,7 +63,7 @@ def main():
         job = run_next_job()
 
         if not job:
-            time.sleep(2)
+            time.sleep(AppLimits.worker_sleep_sec)
 
 
 if __name__ == "__main__":

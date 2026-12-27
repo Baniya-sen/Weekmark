@@ -6,6 +6,7 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from auth.models import TokenVerification
+from config import AppLimits
 
 
 def get_a_token() -> str:
@@ -16,7 +17,7 @@ def get_token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def token_for_verify_org(db: Session, purpose: str, subject_id: int, hours: int = 24) -> str:
+def token_for_verify_org(db: Session, purpose: str, subject_id: int, seconds: int = AppLimits.token_expire_sec) -> str:
     """Get a token for a verification, if already exists then delete old token."""
     db.execute(
         delete(TokenVerification).where(
@@ -31,7 +32,7 @@ def token_for_verify_org(db: Session, purpose: str, subject_id: int, hours: int 
         purpose=purpose,
         subject_id=subject_id,
         token_hash=hashlib.sha256(token.encode()).hexdigest(),
-        expires_at=datetime.now(UTC) + timedelta(hours=hours),
+        expires_at=datetime.now(UTC) + timedelta(seconds=seconds),
     ))
     db.commit()
     return token

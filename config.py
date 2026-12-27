@@ -51,6 +51,41 @@ class CacheSessionPrefix:
     idem: ClassVar[str] = "idempotent:"
 
 
+class EmpRole:
+    admin: ClassVar[str] = "admin"
+    manager: ClassVar[str] = "manager"
+    employee: ClassVar[str] = "employee"
+
+
+class EmpStatus:
+    invited: ClassVar[str] = "invited"
+    active: ClassVar[str] = "active"
+    deleted: ClassVar[str] = "deleted"
+
+
+class TokenPurpose:
+    verify_org: ClassVar[str] = "verify_org"
+    invite_emp: ClassVar[str] = "invite_emp"
+
+
+class AppLimits:
+    session_sec: ClassVar[int] = 21 * 24 * 60 * 60
+    org_expire_sec: ClassVar[int] = 24 * 60 * 60
+    invite_expire_sec: ClassVar[int] = 24 * 60 * 60
+    token_expire_sec: ClassVar[int] = 24 * 60 * 60
+    resend_cooldown_sec: ClassVar[int] = 6 * 60 * 60
+    login_ip_max: ClassVar[int] = 30
+    login_ip_sec: ClassVar[int] = 60
+    login_email_max: ClassVar[int] = 5
+    login_email_sec: ClassVar[int] = 5 * 60
+    invite_retry_max: ClassVar[int] = 5
+    job_max_attempts: ClassVar[int] = 5
+    job_claim_sec: ClassVar[int] = 5 * 60
+    job_backoff_sec: ClassVar[int] = 30
+    worker_sleep_sec: ClassVar[int] = 2
+    redis_timeout_sec: ClassVar[int] = 2
+
+
 @lru_cache
 def get_configs() -> Settings:
     return Settings()

@@ -4,6 +4,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from config import AppLimits, EmpRole, EmpStatus, TokenPurpose
 from employees import models as emp_models
 from jobs.queue import enqueue
 from organizations import exception, models, schema
@@ -28,7 +29,7 @@ def create_organization(db: Session, data: schema.CreateOrganization) -> models.
         if org.verified:
             raise exception.DomainTaken("Domain already registered!")
 
-        expired = datetime.now(UTC) - org.created_at > timedelta(hours=24)
+        expired = datetime.now(UTC) - org.created_at > timedelta(seconds=AppLimits.org_expire_sec)
         if not expired:
             raise exception.VerificationPending("Check your email to verify!")
 
@@ -53,15 +54,15 @@ def create_organization(db: Session, data: schema.CreateOrganization) -> models.
                 name=new_org.name,
                 org_id=new_org.org_id,
                 email=new_org.registered_email,
-                role="admin",
-                status="invited"
+                role=EmpRole.admin,
+                status=EmpStatus.invited
             )
         )
         # Enqueue verification email for admin
         subject, text_body, html_body = verify_org_email(new_org.name)
         enqueue(
             db,
-            kind="verify_org",
+            kind=TokenPurpose.verify_org,
             subject_id=new_org.org_id,
             to_email=new_org.registered_email,
             subject=subject,

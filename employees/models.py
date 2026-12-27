@@ -3,6 +3,7 @@ from datetime import datetime
 from sqlalchemy import DateTime, ForeignKey, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
+from config import EmpStatus
 from postgres import Base
 
 
@@ -18,7 +19,7 @@ class Employees(Base):
     role: Mapped[str] = mapped_column(String(100))
     label: Mapped[str | None] = mapped_column(String(100))
     manager_id: Mapped[int | None] = mapped_column(ForeignKey("employees.emp_id"))
-    status: Mapped[str] = mapped_column(String(50))
+    status: Mapped[str] = mapped_column(String(50), default=EmpStatus.invited)
     invite_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

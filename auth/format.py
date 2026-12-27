@@ -1,9 +1,10 @@
+from config import TokenPurpose
 from email_service import render_email_html, set_password_link
 
 
 def request_code_email(kind: str) -> tuple[str, str, str]:
     link = set_password_link()
-    is_org = kind == "verify_org"
+    is_org = kind == TokenPurpose.verify_org
     subject = "Set your Weekmark password"
     intro = (
         "Use the link or code below to verify your organization and set your password."

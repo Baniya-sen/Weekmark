@@ -7,6 +7,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from auth.models import TokenVerification
+from config import AppLimits
 from config import CacheSessionPrefix as cachePrefix
 from jobs.models import EmailJob
 from postgres import SessionLocal
@@ -29,10 +30,10 @@ def dequeue(db: Session) -> EmailJob | None:
         select(EmailJob)
         .where(
             EmailJob.sent_at.is_(None),
-            EmailJob.attempts < 5,
+            EmailJob.attempts < AppLimits.job_max_attempts,
             or_(
                 EmailJob.claimed_at.is_(None),
-                EmailJob.claimed_at < now - timedelta(minutes=5)
+                EmailJob.claimed_at < now - timedelta(seconds=AppLimits.job_claim_sec)
             ),
             or_(
                 EmailJob.next_retry_at.is_(None),
@@ -63,7 +64,7 @@ def mark_job_failed(job_id: int, attempts: int, error: str):
                 stuck_job.claimed_at = None
 
                 # If attempts are 5 or more, move to dead-lettered
-                if stuck_job.attempts >= 5:
+                if stuck_job.attempts >= AppLimits.job_max_attempts:
                     stuck_job.failed_at = datetime.now(UTC)
                     stuck_job.next_retry_at = None
 
@@ -80,7 +81,7 @@ def mark_job_failed(job_id: int, attempts: int, error: str):
                         )
                     )
                 else:
-                    delay = 30 * (2 ** (attempts - 1))
+                    delay = AppLimits.job_backoff_sec * (2 ** (attempts - 1))
                     delay *= uniform(0.8, 1.2)
                     stuck_job.next_retry_at = datetime.now(UTC) + timedelta(seconds=delay)
 

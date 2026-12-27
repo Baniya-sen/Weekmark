@@ -4,7 +4,7 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 
 from auth import exception, schema, service
-from config import get_configs
+from config import AppLimits, EmpRole, get_configs
 from employees import exception as emp_exception
 from organizations import exception as org_exception
 from postgres import SessionDep
@@ -31,7 +31,7 @@ Current_User_Optional = Annotated[schema.SessionUser | None, Depends(get_optiona
 def check_user_admin(user: Current_User_Optional) -> schema.SessionUser:
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated!")
-    if not user.role == "admin":
+    if user.role != EmpRole.admin:
         raise HTTPException(status_code=403, detail="Admin access required!")
     return user
 
@@ -115,7 +115,7 @@ def login(data: schema.LoginEmailPass, request: Request, response: Response, db:
             httponly=True,
             samesite="lax",
             secure=not get_configs().is_dev,
-            max_age=21 * 24 * 60 * 60
+            max_age=AppLimits.session_sec
         )
         return {"message": "Login successful"}
     except exception.WrongEmailOrPass as e:
