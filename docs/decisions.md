@@ -72,3 +72,19 @@ Short log of what we chose and why.
 **Decision:** Added Redis `nx=True` 60-second cooldowns on `request-code` (`cooldown:code:{kind}:{subject_id}`) and Redis `INCR`+`EXPIRE` rate limits on `login` (`30/min` per IP, `5/5min` per lowercased email → `429`).
 
 **Why:** Prevents double-click duplicate emails and stops brute-force/bot floods before hitting Postgres or Argon2.
+
+## 2026-12-27 — Pending BE work: admin resend feedback & organization details
+
+Frontend (`Dashboard.jsx` + `routesContext.jsx`) is already wired for these two backend endpoints:
+
+1. **`POST /auth/request-code` (`auth/router.py`, `auth/service.py`) — admin-aware resend:**
+   - Inject `Current_User_Optional`.
+   - **Public / non-matching-org callers:** keep silent `return`s + `200 OK` (`{"message": "If that email is waiting for a password, we've sent a code."}`) to preserve anti-enumeration.
+   - **Org admin (`user.role == EmpRole.admin` and target `employee.org_id == user.org_id`):**
+     - Enqueued: `200 OK` (`{"message": "Verification email resent."}`).
+     - In cooldown (Redis or DB check): `429` (`detail`: `"Email already sent. Try again after some time."`).
+     - Not `invited` or invite expired: `400` (`detail`: reason).
+
+2. **`GET /organization` (`organizations/router.py`, `config.py`) — Organization tab:**
+   - Add `api_get_org: str = "/organization"` to `RouteSettings` in `config.py` so `/app-config` exposes it.
+   - Add `GET /organization` protected by `Require_Admin`, returning `schema.ResponseOrganization` (`name`, `domain`, `registered_email`, `industry`) for `admin.org_id`.

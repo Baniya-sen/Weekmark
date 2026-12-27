@@ -43,6 +43,11 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
     label: "",
   });
 
+  // Organization state (admin only)
+  const [org, setOrg] = useState(null);
+  const [orgLoaded, setOrgLoaded] = useState(false);
+  const [orgErr, setOrgErr] = useState("");
+
   useEffect(() => {
     if (!isAdmin || tab !== "employees" || employeesLoaded) return;
     let active = true;
@@ -60,6 +65,24 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
       active = false;
     };
   }, [isAdmin, tab, employeesLoaded, routes.api_list_employees]);
+
+  useEffect(() => {
+    if (!isAdmin || tab !== "organization" || orgLoaded) return;
+    let active = true;
+    apiRequest(routes.api_get_org)
+      .then((data) => {
+        if (active && data) setOrg(data);
+      })
+      .catch((err) => {
+        if (active) setOrgErr(err.message);
+      })
+      .finally(() => {
+        if (active) setOrgLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAdmin, tab, orgLoaded, routes.api_get_org]);
 
   const totalHours = DAYS.reduce((sum, d) => {
     const val = parseFloat(hours[d]);
@@ -460,35 +483,47 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
             <div className="dash-head">
               <div>
                 <h1>Organization</h1>
-                <p className="sub">Company profile and workspace settings.</p>
+                <p className="sub">Company profile and workspace details.</p>
               </div>
             </div>
 
-            <div className="dash-grid">
+            {orgErr && (
+              <p className="msg" style={{ marginTop: 0, marginBottom: 16 }} role="status">
+                {orgErr}
+              </p>
+            )}
+
+            {!orgLoaded ? (
               <div className="card">
-                <div className="card-label">Organization</div>
-                <div className="card-val" style={{ fontSize: "1.4rem" }}>
-                  {me.org_name || me.name || "Your Organization"}
+                <p className="empty-note">Loading organization…</p>
+              </div>
+            ) : (
+              <div className="dash-grid">
+                <div className="card">
+                  <div className="card-label">Organization</div>
+                  <div className="card-val" style={{ fontSize: "1.4rem" }}>
+                    {org?.name || me.org_name || "Your Organization"}
+                  </div>
+                  <div className="card-sub">
+                    Domain: {org?.domain || me.email?.split("@")[1] || "—"}
+                  </div>
                 </div>
-                <div className="card-sub">
-                  Domain: {me.email?.split("@")[1] || "—"}
+                <div className="card">
+                  <div className="card-label">Registered email</div>
+                  <div className="card-val" style={{ fontSize: "1.15rem", wordBreak: "break-word" }}>
+                    {org?.registered_email || me.email}
+                  </div>
+                  <div className="card-sub">Primary organization contact</div>
+                </div>
+                <div className="card">
+                  <div className="card-label">Industry</div>
+                  <div className="card-val" style={{ fontSize: "1.4rem" }}>
+                    {org?.industry || "Not set"}
+                  </div>
+                  <div className="card-sub">Workspace profile</div>
                 </div>
               </div>
-              <div className="card">
-                <div className="card-label">Admin contact</div>
-                <div className="card-val" style={{ fontSize: "1.15rem", wordBreak: "break-word" }}>
-                  {me.email}
-                </div>
-                <div className="card-sub">Primary organization admin</div>
-              </div>
-              <div className="card">
-                <div className="card-label">Settings</div>
-                <div className="card-val" style={{ fontSize: "1.4rem" }}>
-                  Standard
-                </div>
-                <div className="card-sub">Org settings API coming soon</div>
-              </div>
-            </div>
+            )}
           </>
         )}
       </main>
