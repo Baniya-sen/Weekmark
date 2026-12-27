@@ -34,3 +34,5 @@ def invite_employee_to_org(
         raise HTTPException(status_code=429, detail=str(e))
     except exception.VerificationPending as e:
         raise HTTPException(status_code=409, detail=str(e))
+    except exception.EmpDoesNotExists as e:
+        raise HTTPException(status_code=400, detail=str(e))

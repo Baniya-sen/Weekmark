@@ -102,6 +102,20 @@ def invite_employee(
                 cache.increase(cache_key, ttl=int(delay.total_seconds()))
         raise exception.VerificationPending("Employee already added, not verified!")
 
+    # check if manager is in same organization
+    if invite_details.manager_id:
+        manager = db.scalars(
+            select(models.Employees)
+            .where(
+                models.Employees.org_id == admin.org_id,
+                models.Employees.emp_id == invite_details.manager_id,
+                models.Employees.role.in_(("manager", "admin")),
+                models.Employees.status != "deleted"
+            )
+        ).one_or_none()
+        if not manager:
+            raise exception.EmpDoesNotExists("Manager with this id does not exists!")
+
     new_employee = models.Employees(
         email=email,
         org_id=admin.org_id,

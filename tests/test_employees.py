@@ -229,3 +229,48 @@ def test_invite_employee_duplicate_rate_limit_and_invalid_role(client, db):
             json={"email": "DUP@invdup.com", "name": "Dup", "role": "employee"},
         )
         assert r.status_code == (409 if i < 5 else 429)
+
+
+def test_invite_employee_manager_validation(client, db):
+    org_a = _create_verified_org_admin(client, db, "admin@mgra.com", "MgrA")
+    org_b = _create_verified_org_admin(client, db, "admin@mgrb.com", "MgrB")
+
+    admin_a = db.scalars(select(Employees).where(Employees.email == "admin@mgra.com")).one()
+    admin_b = db.scalars(select(Employees).where(Employees.email == "admin@mgrb.com")).one()
+    regular_a = Employees(
+        org_id=org_a.org_id,
+        email="reg@mgra.com",
+        name="Regular",
+        role="employee",
+        status="active",
+    )
+    db.add(regular_a)
+    db.commit()
+
+    assert client.post(routes.api_login, json={"email": "admin@mgra.com", "password": "adminpass123"}).status_code == 200
+
+    # Cross-org manager -> 400
+    assert client.post(
+        routes.api_invite_employee,
+        json={"email": "x1@mgra.com", "name": "X1", "role": "employee", "manager_id": admin_b.emp_id},
+    ).status_code == 400
+
+    # Regular employee (not manager/admin) -> 400
+    assert client.post(
+        routes.api_invite_employee,
+        json={"email": "x2@mgra.com", "name": "X2", "role": "employee", "manager_id": regular_a.emp_id},
+    ).status_code == 400
+
+    # Non-existent manager -> 400
+    assert client.post(
+        routes.api_invite_employee,
+        json={"email": "x3@mgra.com", "name": "X3", "role": "employee", "manager_id": 999999},
+    ).status_code == 400
+
+    # Same-org admin/manager -> 201
+    ok = client.post(
+        routes.api_invite_employee,
+        json={"email": "ok@mgra.com", "name": "OK", "role": "employee", "manager_id": admin_a.emp_id},
+    )
+    assert ok.status_code == 201
+    assert ok.json()["manager_id"] == admin_a.emp_id
