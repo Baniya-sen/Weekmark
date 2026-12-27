@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from auth.router import Current_User_Optional
 from auth.router import router as auth_router
 from config import get_configs
+from employees.router import router as emp_router
 from organizations.router import router as org_router
 from postgres import create_all_tables
 
@@ -18,6 +19,7 @@ routes = configs.routes
 app = FastAPI(title="Weekmark")
 app.include_router(auth_router)
 app.include_router(org_router)
+app.include_router(emp_router)
 app.mount("/assets", StaticFiles(directory="frontend/dist/assets"), name="assets")
 
 

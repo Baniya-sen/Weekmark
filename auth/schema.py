@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class CodeToken(BaseModel):
@@ -18,6 +18,8 @@ class SetPassword(CodeToken):
 
 
 class SessionUser(RegisteredEmail):
+    model_config = ConfigDict(from_attributes=True)
+
     emp_id: int
     org_id: int
     name: str = Field(default="", max_length=200)

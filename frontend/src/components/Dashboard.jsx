@@ -36,7 +36,7 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
   useEffect(() => {
     if (!isAdmin || tab !== "team" || teamLoaded) return;
     let active = true;
-    apiRequest(routes.api_employees)
+    apiRequest(routes.api_list_employees)
       .then((list) => {
         if (active && Array.isArray(list)) setTeam(list);
       })
@@ -49,7 +49,7 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
     return () => {
       active = false;
     };
-  }, [isAdmin, tab, teamLoaded, routes.api_employees]);
+  }, [isAdmin, tab, teamLoaded, routes.api_list_employees]);
 
   const totalHours = DAYS.reduce((sum, d) => {
     const val = parseFloat(hours[d]);
@@ -335,7 +335,7 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
               <h2>Organization members</h2>
               {team.length === 0 ? (
                 <p className="empty-note">
-                  No members loaded yet. Once <code>GET {routes.api_employees}</code> is wired,
+                  No members loaded yet. Once <code>GET {routes.api_list_employees}</code> is wired,
                   your team will appear here.
                 </p>
               ) : (

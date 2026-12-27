@@ -12,3 +12,11 @@ class EmpDoesNotExists(Exception):
 
 class EmpAlreadyActive(Exception):
     pass
+
+
+class NotAuthorized(Exception):
+    pass
+
+
+class TooManyInviteRetries(Exception):
+    pass

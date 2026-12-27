@@ -125,6 +125,7 @@ def request_code_to_verify(db: Session, email: str) -> None:
         body=text_body,
         html_body=html_body,
     )
+
     db.commit()
 
 
@@ -141,7 +142,9 @@ def verify_user_login(db: Session, data: schema.LoginEmailPass, ip: str) -> str:
         new_session = models.UserSession(
             emp_id=emp.emp_id,
             org_id=emp.org_id,
+            name=emp.name,
             email=emp.email,
+            role=emp.role,
             token_hash=token_hash,
             expires_at=datetime.now(UTC) + timedelta(days=21)
         )

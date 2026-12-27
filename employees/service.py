@@ -1,14 +1,14 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from pwdlib import PasswordHash
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from auth import exception as auth_except
-from auth import models as auth_models
 from auth import schema as auth_schema
 from config import CacheSessionPrefix as cachePrefix
-from employees import exception, models
+from employees import exception, models, schema
+from employees.format import invite_employee_email
+from jobs.queue import enqueue
 from redis_client import cache
 
 password_hash = PasswordHash.recommended()
@@ -71,53 +71,64 @@ def verify_user_login(db: Session, data: auth_schema.LoginEmailPass) -> models.E
     return emp
 
 
-def get_user_from_session(db: Session, user_session: str | None) -> auth_schema.SessionUser:
-    if user_session is None:
-        raise auth_except.SessionTempered("Session logged out, signin again!")
+def list_all_employees(admin: auth_schema.SessionUser, db: Session) -> list[schema.ResponseEmployee]:
+    all_org_employees = db.scalars(
+        select(models.Employees)
+        .where(models.Employees.org_id == admin.org_id)
+    ).all()
 
-    cache_key = f"{cachePrefix.s_prefix}{user_session}"
-    db_session = cache.get(cache_key)
+    return [schema.ResponseEmployee.model_validate(employee) for employee in all_org_employees]
 
-    if db_session is None:
-        db_session = db.scalars(
-            select(auth_models.UserSession).where(
-                auth_models.UserSession.token_hash == user_session
-            )
-        ).one_or_none()
 
-        if db_session is None:
-            raise auth_except.SessionTempered("Session does not exist, signin again!")
+def invite_employee(
+        invite_details: schema.AddInviteEmployee,
+        admin: auth_schema.SessionUser,
+        db: Session
+) -> schema.ResponseEmployee:
+    email = invite_details.email.strip().lower()
+    cache_key = f"{cachePrefix.rl}{admin.org_id}{email}"
+    rate_limit_email_invite = cache.get_count(cache_key)
+    if rate_limit_email_invite >= 5:
+        raise exception.TooManyInviteRetries("Too many add employee re-tries!")
 
-        db_session = {
-            column.key: getattr(db_session, column.key)
-            for column in auth_models.UserSession.__table__.columns
-        }
+    already_exists = db.scalars(
+        select(models.Employees)
+        .where(models.Employees.email == email)
+    ).one_or_none()
+    if already_exists is not None:
+        if already_exists.invite_expires_at:
+            delay = already_exists.invite_expires_at - datetime.now(UTC)
+            if delay.total_seconds() > 0:
+                cache.increase(cache_key, ttl=int(delay.total_seconds()))
+        raise exception.VerificationPending("Employee already added, not verified!")
 
-        if isinstance(db_session["expires_at"], str):
-            db_session["expires_at"] = datetime.fromisoformat(db_session["expires_at"])
-
-        if db_session["expires_at"] <= datetime.now(UTC):
-            raise auth_except.SessionTempered("Session expired, signin again!")
-
-    cache.set(
-        key=f"{cachePrefix.s_prefix}{db_session['token_hash']}",
-        value={
-            "emp_id": db_session["emp_id"],
-            "org_id": db_session["org_id"],
-            "email": db_session["email"],
-            "name": db_session["name"],
-            "role": db_session["role"],
-        },
-        ttl=db_session["expires_at"] - datetime.now(UTC),
-    )
-    cache.add_to_set(
-        key=f"{cachePrefix.u_prefix}{db_session['emp_id']}",
-        value=db_session["token_hash"],
-        ttl=db_session["expires_at"] - datetime.now(UTC),
+    new_employee = models.Employees(
+        email=email,
+        org_id=admin.org_id,
+        name=invite_details.name.strip(),
+        role=invite_details.role,
+        status="invited",
+        industry=invite_details.industry if invite_details.industry else None,
+        label=invite_details.label if invite_details.label else None,
+        manager_id=invite_details.manager_id if invite_details.manager_id else None,
+        invite_expires_at=datetime.now(UTC) + timedelta(hours=24)
     )
 
-    return auth_schema.SessionUser(**db_session)
+    db.add(new_employee)
+    db.flush()
 
+    # Enqueue verification email for employee
+    subject, text_body, html_body = invite_employee_email(new_employee.name, admin.name)
+    enqueue(
+        db,
+        kind="invite_emp",
+        subject_id=new_employee.emp_id,
+        to_email=new_employee.email,
+        subject=subject,
+        body=text_body,
+        html_body=html_body,
+    )
 
-def list_all_employees(user_session: str | None, db: Session):
-    get_user_from_session(db, user_session)
+    db.commit()
+
+    return schema.ResponseEmployee.model_validate(new_employee)

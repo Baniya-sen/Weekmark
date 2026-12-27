@@ -47,6 +47,7 @@ def create_organization(db: Session, data: schema.CreateOrganization) -> models.
 
     try:
         db.flush()
+        # Add admin as employee
         db.add(
             emp_models.Employees(
                 name=new_org.name,
@@ -56,6 +57,7 @@ def create_organization(db: Session, data: schema.CreateOrganization) -> models.
                 status="invited"
             )
         )
+        # Enqueue verification email for admin
         subject, text_body, html_body = verify_org_email(new_org.name)
         enqueue(
             db,
@@ -66,6 +68,7 @@ def create_organization(db: Session, data: schema.CreateOrganization) -> models.
             body=text_body,
             html_body=html_body,
         )
+
         db.commit()
     except IntegrityError:
         db.rollback()

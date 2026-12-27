@@ -28,6 +28,17 @@ def get_optional_user(
 Current_User_Optional = Annotated[schema.SessionUser | None, Depends(get_optional_user)]
 
 
+def check_user_admin(user: Current_User_Optional) -> schema.SessionUser:
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated!")
+    if not user.role == "admin":
+        raise HTTPException(status_code=403, detail="Admin access required!")
+    return user
+
+
+Require_Admin = Annotated[schema.SessionUser, Depends(check_user_admin)]
+
+
 @router.get(routes.page_first_sign_in, status_code=status.HTTP_200_OK)
 def first_sign_in_page():
     return FileResponse("frontend/dist/index.html")
@@ -104,7 +115,7 @@ def login(data: schema.LoginEmailPass, request: Request, response: Response, db:
             httponly=True,
             samesite="lax",
             secure=not get_configs().is_dev,
-            max_age=21*24*60*60
+            max_age=21 * 24 * 60 * 60
         )
         return {"message": "Login successful"}
     except exception.WrongEmailOrPass as e:
