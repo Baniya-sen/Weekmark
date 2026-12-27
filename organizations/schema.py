@@ -15,4 +15,4 @@ class ResponseOrganization(BaseModel):
 
 
 class MessageResponse(BaseModel):
-    message: str = Field(default=None, max_length=200)
+    message: str = Field(default="", max_length=200)

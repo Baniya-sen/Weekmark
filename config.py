@@ -22,6 +22,8 @@ class RouteSettings(BaseModel):
     api_login: str = "/auth/login"
     api_logout: str = "/auth/logout"
     api_me: str = "/account/me"
+    api_list_employees: str = "/list-employees"
+    api_invite_employee: str = "/employee/invite"
 
 
 class Settings(BaseSettings):

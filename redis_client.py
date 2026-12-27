@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 
 class Cache:
     def __init__(self, redis_url: str):
-        self._r = redis.from_url(
+        self._r: redis.Redis = redis.from_url(
             url=redis_url,
             decode_responses=True,
             socket_connect_timeout=2,

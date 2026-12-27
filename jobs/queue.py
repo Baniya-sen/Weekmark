@@ -66,6 +66,8 @@ def mark_job_failed(job_id: int, attempts: int, error: str):
                 if stuck_job.attempts >= 5:
                     stuck_job.failed_at = datetime.now(UTC)
                     stuck_job.next_retry_at = None
+
+                    # Invalidate cooldown, so DLQ user can get fair resend later
                     cache.delete(
                         f"{cachePrefix.cooldown}{cachePrefix.code}"
                         f"{stuck_job.kind}:{stuck_job.subject_id}"

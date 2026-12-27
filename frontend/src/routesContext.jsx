@@ -15,6 +15,8 @@ const DEFAULT_ROUTES = {
   api_login: "/auth/account/login",
   api_logout: "/auth/account/logout",
   api_me: "/auth/account/me",
+  api_employees: "/employees",
+  api_invite_employee: "/employees/invite",
 };
 
 const RoutesContext = createContext(DEFAULT_ROUTES);

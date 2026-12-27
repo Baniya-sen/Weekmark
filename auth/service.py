@@ -140,6 +140,8 @@ def verify_user_login(db: Session, data: schema.LoginEmailPass, ip: str) -> str:
         token_hash = token_service.get_token_hash(raw_token)
         new_session = models.UserSession(
             emp_id=emp.emp_id,
+            org_id=emp.org_id,
+            email=emp.email,
             token_hash=token_hash,
             expires_at=datetime.now(UTC) + timedelta(days=21)
         )
