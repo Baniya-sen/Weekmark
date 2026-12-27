@@ -4,7 +4,11 @@ from sqlalchemy import select
 from config import get_configs
 from employees import exception as emp_exception
 from employees.models import Employees
-from employees.service import activate_user_with_password, get_user_by_email, get_user_by_id
+from employees.service import (
+    activate_user_with_password,
+    get_user_by_email,
+    get_user_by_id,
+)
 from organizations.models import Organizations
 from tests.conftest import process_next_email_job
 
@@ -233,7 +237,6 @@ def test_invite_employee_duplicate_rate_limit_and_invalid_role(client, db):
 
 def test_invite_employee_manager_validation(client, db):
     org_a = _create_verified_org_admin(client, db, "admin@mgra.com", "MgrA")
-    org_b = _create_verified_org_admin(client, db, "admin@mgrb.com", "MgrB")
 
     admin_a = db.scalars(select(Employees).where(Employees.email == "admin@mgra.com")).one()
     admin_b = db.scalars(select(Employees).where(Employees.email == "admin@mgrb.com")).one()
