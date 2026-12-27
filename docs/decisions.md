@@ -73,18 +73,25 @@ Short log of what we chose and why.
 
 **Why:** Prevents double-click duplicate emails and stops brute-force/bot floods before hitting Postgres or Argon2.
 
-## 2026-12-27 — Pending BE work: admin resend feedback & organization details
+## 2026-12-27 — Admin-only resend, atomic Redis pipelines, and project direction
 
-Frontend (`Dashboard.jsx` + `routesContext.jsx`) is already wired for these two backend endpoints:
+**Completed:**
+- **Admin-only resend (`POST /auth/request-code`):** Protected with `Require_Admin` + same-org check (`404` unknown/cross-org, `400` active/deleted, `429` 6h cooldown).
+- **`FirstSignInPage.jsx`:** Updated to match the actual onboarding flow — new employees enter the verification code already delivered by their invite email (`POST /auth/verify-code`) and proceed to `/auth/set-password?token=...` (if expired, they ask their org admin to resend).
+- **Atomic Redis & fast logout:** `Cache.add_to_set`, `Cache.set_key_with_set_in_pipe`, and `Cache.delete_key_with_set_in_pipe` run paired Redis writes/deletes in a single `pipeline()`. `POST /auth/logout` deletes the cookie immediately and cleans up Postgres + Redis in `BackgroundTasks`.
+- **Route config:** `RouteSettings.api_create_org` moved to `"/organization/create"` and `api_get_org` added at `"/organization"`; `Dashboard.jsx` **Organization** tab is wired to `api_get_org`.
 
-1. **`POST /auth/request-code` (`auth/router.py`, `auth/service.py`) — admin-aware resend:**
-   - Inject `Current_User_Optional`.
-   - **Public / non-matching-org callers:** keep silent `return`s + `200 OK` (`{"message": "If that email is waiting for a password, we've sent a code."}`) to preserve anti-enumeration.
-   - **Org admin (`user.role == EmpRole.admin` and target `employee.org_id == user.org_id`):**
-     - Enqueued: `200 OK` (`{"message": "Verification email resent."}`).
-     - In cooldown (Redis or DB check): `429` (`detail`: `"Email already sent. Try again after some time."`).
-     - Not `invited` or invite expired: `400` (`detail`: reason).
+**Canonical Onboarding & Invite Flow:**
+1. Org admin registers (`POST /organization/create`) -> verifies org -> sets password -> logs in.
+2. Admin invites an employee (`POST /employee/invite`) -> invite email with verification code is enqueued/sent immediately.
+3. New employee visits `/auth/first-sign-in`, enters the code from their email (`POST /auth/verify-code`) -> redirected to `/auth/set-password?token=...` -> sets password and becomes `active`.
+4. If the code expires or needs a resend, the employee asks their org admin; **only** an org admin (`Require_Admin`) can resend via `POST /auth/request-code` (subject to the 6h cooldown).
 
-2. **`GET /organization` (`organizations/router.py`, `config.py`) — Organization tab:**
-   - Add `api_get_org: str = "/organization"` to `RouteSettings` in `config.py` so `/app-config` exposes it.
-   - Add `GET /organization` protected by `Require_Admin`, returning `schema.ResponseOrganization` (`name`, `domain`, `registered_email`, `industry`) for `admin.org_id`.
+**Engineering Standards:**
+- **Constants in `config.py`:** Centralize magic numbers and strings in `config.py` (`AppLimits`, `CacheSessionPrefix`, `EmpRole`, `EmpStatus`, `TokenPurpose`, `RouteSettings`), with all time durations unified in seconds (`*_sec`).
+- **Atomic state & clean structure:** Use atomic DB transactions and Redis pipelines where paired state must stay in sync, with modular service/router separation.
+
+**Next To Do:**
+1. **`GET /organization` (`organizations/router.py`):** Protect with `Require_Admin` and return `ResponseOrganization` (`name`, `domain`, `registered_email`, `industry`) for `admin.org_id` (frontend tab is already wired).
+2. **`timesheets/` (core feature):** DB model + endpoints to save/update weekly hours (`Mon–Fri`) and submit a week for approval, then wire the **Timesheets** tab.
+3. **Approvals:** Manager/admin endpoints to view, approve, and reject direct reports' submitted timesheets, then wire the **Approvals** tab.
