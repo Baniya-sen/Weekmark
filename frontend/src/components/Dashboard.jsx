@@ -4,25 +4,35 @@ import { useRoutes } from "../routesContext";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 
+function initials(name, email) {
+  const src = (name || email || "?").trim();
+  const parts = src.split(/\s+/);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return src.slice(0, 2).toUpperCase();
+}
+
 export default function Dashboard({ me, onSignOut, busy, status }) {
   const routes = useRoutes();
   const isManager = me.role === "manager" || me.role === "admin";
   const isAdmin = me.role === "admin";
 
   const tabs = [
-    { id: "timesheet", label: "My week" },
+    { id: "timesheet", label: "Timesheets" },
     ...(isManager ? [{ id: "approvals", label: "Approvals" }] : []),
-    ...(isAdmin ? [{ id: "team", label: "Team" }] : []),
+    ...(isAdmin ? [{ id: "employees", label: "Employees" }] : []),
+    ...(isAdmin ? [{ id: "organization", label: "Organization" }] : []),
   ];
 
   const [tab, setTab] = useState("timesheet");
+  const [menuOpen, setMenuOpen] = useState(false);
   const [hours, setHours] = useState({ Mon: "8", Tue: "8", Wed: "8", Thu: "8", Fri: "8" });
   const [note, setNote] = useState("");
 
-  // Team state (admin only)
-  const [team, setTeam] = useState([]);
-  const [teamLoaded, setTeamLoaded] = useState(false);
-  const [teamMsg, setTeamMsg] = useState(null);
+  // Employees state (admin only)
+  const [employees, setEmployees] = useState([]);
+  const [employeesLoaded, setEmployeesLoaded] = useState(false);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [empMsg, setEmpMsg] = useState(null);
   const [inviteBusy, setInviteBusy] = useState(false);
   const [resendEmail, setResendEmail] = useState("");
   const [inviteForm, setInviteForm] = useState({
@@ -34,22 +44,22 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
   });
 
   useEffect(() => {
-    if (!isAdmin || tab !== "team" || teamLoaded) return;
+    if (!isAdmin || tab !== "employees" || employeesLoaded) return;
     let active = true;
     apiRequest(routes.api_list_employees)
       .then((list) => {
-        if (active && Array.isArray(list)) setTeam(list);
+        if (active && Array.isArray(list)) setEmployees(list);
       })
-      .catch(() => {
-        // Backend endpoint not built yet; keep empty list silently
+      .catch((err) => {
+        if (active) setEmpMsg({ text: err.message, ok: false });
       })
       .finally(() => {
-        if (active) setTeamLoaded(true);
+        if (active) setEmployeesLoaded(true);
       });
     return () => {
       active = false;
     };
-  }, [isAdmin, tab, teamLoaded, routes.api_list_employees]);
+  }, [isAdmin, tab, employeesLoaded, routes.api_list_employees]);
 
   const totalHours = DAYS.reduce((sum, d) => {
     const val = parseFloat(hours[d]);
@@ -70,7 +80,7 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
     if (!e.currentTarget.reportValidity()) return;
 
     setInviteBusy(true);
-    setTeamMsg(null);
+    setEmpMsg(null);
     try {
       const created = await apiRequest(routes.api_invite_employee, {
         method: "POST",
@@ -83,14 +93,15 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
         },
       });
       if (created && created.email) {
-        setTeam((prev) => [...prev, created]);
+        setEmployees((prev) => [...prev, created]);
       } else {
-        setTeamLoaded(false);
+        setEmployeesLoaded(false);
       }
       setInviteForm({ name: "", email: "", role: "employee", manager_id: "", label: "" });
-      setTeamMsg({ text: "Invite queued! They’ll receive an email to set their password.", ok: true });
+      setShowAddForm(false);
+      setEmpMsg({ text: `Invite sent to ${created.email}.`, ok: true });
     } catch (err) {
-      setTeamMsg({ text: err.message, ok: false });
+      setEmpMsg({ text: err.message, ok: false });
     } finally {
       setInviteBusy(false);
     }
@@ -98,25 +109,57 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
 
   async function handleResend(email) {
     setResendEmail(email);
-    setTeamMsg(null);
+    setEmpMsg(null);
     try {
       const res = await apiRequest(routes.api_request_code, {
         method: "POST",
         body: { email },
       });
-      setTeamMsg({ text: res.message || `Resent invite to ${email}.`, ok: true });
+      setEmpMsg({ text: res.message || `Verification email resent to ${email}.`, ok: true });
     } catch (err) {
-      setTeamMsg({ text: err.message, ok: false });
+      setEmpMsg({
+        text: err.message || "Email already sent. Try again after some time.",
+        ok: false,
+      });
     } finally {
       setResendEmail("");
     }
   }
 
-  const managers = team.filter((m) => m.role === "manager" || m.role === "admin");
+  const managers = employees.filter(
+    (m) => (m.role === "manager" || m.role === "admin") && m.status !== "deleted"
+  );
+  const sortedEmployees = [...employees].sort(
+    (a, b) => (a.status === "deleted" ? 1 : 0) - (b.status === "deleted" ? 1 : 0)
+  );
 
   return (
     <div className="dash">
-      <aside className="dash-side">
+      <header className="mobile-bar">
+        <div className="dash-brand">
+          <span className="dash-dot" aria-hidden="true" />
+          Weekmark
+        </div>
+        <button
+          type="button"
+          className="menu-btn"
+          aria-label={menuOpen ? "Close menu" : "Open menu"}
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((o) => !o)}
+        >
+          {menuOpen ? "✕" : "☰"}
+        </button>
+      </header>
+
+      {menuOpen && (
+        <div
+          className="drawer-backdrop"
+          aria-hidden="true"
+          onClick={() => setMenuOpen(false)}
+        />
+      )}
+
+      <aside className={`dash-side${menuOpen ? " open" : ""}`}>
         <div>
           <div className="dash-brand">
             <span className="dash-dot" aria-hidden="true" />
@@ -132,7 +175,8 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
                 onClick={() => {
                   setTab(t.id);
                   setNote("");
-                  setTeamMsg(null);
+                  setEmpMsg(null);
+                  setMenuOpen(false);
                 }}
               >
                 {t.label}
@@ -239,135 +283,211 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
           </>
         )}
 
-        {tab === "team" && (
+        {tab === "employees" && (
           <>
             <div className="dash-head">
               <div>
-                <h1>Team</h1>
-                <p className="sub">Invite teammates and manage pending invitations.</p>
+                <h1>Employees</h1>
+                <p className="sub">Manage people in your organization and pending invites.</p>
+              </div>
+              <button
+                type="button"
+                className="go btn-head"
+                onClick={() => {
+                  setShowAddForm((s) => !s);
+                  setEmpMsg(null);
+                }}
+              >
+                {showAddForm ? "Close" : "+ Add employee"}
+              </button>
+            </div>
+
+            {empMsg?.text && (
+              <p
+                className={`msg${empMsg.ok ? " ok" : ""}`}
+                style={{ marginTop: 0, marginBottom: 16 }}
+                role="status"
+                aria-live="polite"
+              >
+                {empMsg.text}
+              </p>
+            )}
+
+            {showAddForm && (
+              <form className="card" style={{ marginBottom: 24 }} onSubmit={handleInvite}>
+                <h2>Add employee</h2>
+                <div className="form-grid">
+                  <label htmlFor="emp-name">
+                    Full name
+                    <input
+                      id="emp-name"
+                      value={inviteForm.name}
+                      onChange={(e) => setInviteForm((f) => ({ ...f, name: e.target.value }))}
+                      required
+                      maxLength={100}
+                      placeholder="Alex Rivera"
+                    />
+                  </label>
+
+                  <label htmlFor="emp-email">
+                    Email
+                    <input
+                      id="emp-email"
+                      type="email"
+                      value={inviteForm.email}
+                      onChange={(e) => setInviteForm((f) => ({ ...f, email: e.target.value }))}
+                      required
+                      maxLength={100}
+                      placeholder="alex@company.com"
+                    />
+                  </label>
+
+                  <label htmlFor="emp-role">
+                    Role
+                    <select
+                      id="emp-role"
+                      value={inviteForm.role}
+                      onChange={(e) => setInviteForm((f) => ({ ...f, role: e.target.value }))}
+                    >
+                      <option value="employee">Employee</option>
+                      <option value="manager">Manager</option>
+                      <option value="admin">Admin</option>
+                    </select>
+                  </label>
+
+                  <label htmlFor="emp-manager">
+                    Manager <small>(optional)</small>
+                    <select
+                      id="emp-manager"
+                      value={inviteForm.manager_id}
+                      onChange={(e) => setInviteForm((f) => ({ ...f, manager_id: e.target.value }))}
+                    >
+                      <option value="">None</option>
+                      {managers.map((m) => (
+                        <option key={m.emp_id} value={m.emp_id}>
+                          {m.name} ({m.role})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label htmlFor="emp-label">
+                    Label <small>(optional, e.g. PM, RM)</small>
+                    <input
+                      id="emp-label"
+                      value={inviteForm.label}
+                      onChange={(e) => setInviteForm((f) => ({ ...f, label: e.target.value }))}
+                      maxLength={100}
+                      placeholder="PM"
+                    />
+                  </label>
+                </div>
+
+                <div className="dash-actions">
+                  <span className="card-sub">They’ll set their own password via email.</span>
+                  <button className="go" type="submit" disabled={inviteBusy}>
+                    {inviteBusy ? "Sending…" : "Send invite"}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {!employeesLoaded ? (
+              <div className="card">
+                <p className="empty-note">Loading employees…</p>
+              </div>
+            ) : employees.length === 0 ? (
+              <div className="card">
+                <h2>No employees yet</h2>
+                <p className="empty-note">Click “+ Add employee” above to invite your first teammate.</p>
+              </div>
+            ) : (
+              <div className="emp-grid">
+                {sortedEmployees.map((emp) => {
+                  const isDeleted = emp.status === "deleted";
+                  const isActive = emp.status === "active";
+                  const isInvited = emp.status === "invited";
+
+                  return (
+                    <article
+                      className={`emp-card${isDeleted ? " is-deleted" : ""}`}
+                      key={emp.emp_id || emp.email}
+                    >
+                      <div>
+                        <div className="emp-top">
+                          <div className="emp-avatar" aria-hidden="true">
+                            {initials(emp.name, emp.email)}
+                          </div>
+                          <div>
+                            <div className="emp-name">{emp.name}</div>
+                            <div className="emp-email">{emp.email}</div>
+                          </div>
+                        </div>
+
+                        <div className="emp-tags" style={{ marginTop: 14 }}>
+                          <span className="pill-role">{emp.role}</span>
+                          {emp.label && <span className="pill-muted">{emp.label}</span>}
+                        </div>
+                      </div>
+
+                      <div className="emp-foot">
+                        {isActive && <span className="pill-green">Active</span>}
+                        {isDeleted && <span className="pill-muted">Not available</span>}
+                        {isInvited && (
+                          <>
+                            <span className="dash-role">Unverified</span>
+                            <button
+                              type="button"
+                              className="btn-sm"
+                              disabled={resendEmail === emp.email}
+                              onClick={() => handleResend(emp.email)}
+                            >
+                              {resendEmail === emp.email ? "Sending…" : "Resend email"}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+
+        {tab === "organization" && (
+          <>
+            <div className="dash-head">
+              <div>
+                <h1>Organization</h1>
+                <p className="sub">Company profile and workspace settings.</p>
               </div>
             </div>
 
-            <form className="card" style={{ marginBottom: 24 }} onSubmit={handleInvite}>
-              <h2>Invite employee</h2>
-              <div className="form-grid">
-                <label htmlFor="emp-name">
-                  Full name
-                  <input
-                    id="emp-name"
-                    value={inviteForm.name}
-                    onChange={(e) => setInviteForm((f) => ({ ...f, name: e.target.value }))}
-                    required
-                    maxLength={100}
-                    placeholder="Alex Rivera"
-                  />
-                </label>
-
-                <label htmlFor="emp-email">
-                  Email
-                  <input
-                    id="emp-email"
-                    type="email"
-                    value={inviteForm.email}
-                    onChange={(e) => setInviteForm((f) => ({ ...f, email: e.target.value }))}
-                    required
-                    maxLength={100}
-                    placeholder="alex@company.com"
-                  />
-                </label>
-
-                <label htmlFor="emp-role">
-                  Role
-                  <select
-                    id="emp-role"
-                    value={inviteForm.role}
-                    onChange={(e) => setInviteForm((f) => ({ ...f, role: e.target.value }))}
-                  >
-                    <option value="employee">Employee</option>
-                    <option value="manager">Manager</option>
-                    <option value="admin">Admin</option>
-                  </select>
-                </label>
-
-                <label htmlFor="emp-manager">
-                  Manager <small>(optional)</small>
-                  <select
-                    id="emp-manager"
-                    value={inviteForm.manager_id}
-                    onChange={(e) => setInviteForm((f) => ({ ...f, manager_id: e.target.value }))}
-                  >
-                    <option value="">None</option>
-                    {managers.map((m) => (
-                      <option key={m.emp_id} value={m.emp_id}>
-                        {m.name} ({m.role})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label htmlFor="emp-label">
-                  Label <small>(optional, e.g. PM, RM)</small>
-                  <input
-                    id="emp-label"
-                    value={inviteForm.label}
-                    onChange={(e) => setInviteForm((f) => ({ ...f, label: e.target.value }))}
-                    maxLength={100}
-                    placeholder="PM"
-                  />
-                </label>
-              </div>
-
-              <div className="dash-actions">
-                <span className="card-sub">They’ll set their own password via email.</span>
-                <button className="go" type="submit" disabled={inviteBusy}>
-                  {inviteBusy ? "Inviting…" : "Send invite"}
-                </button>
-              </div>
-
-              {teamMsg?.text && (
-                <p className={`msg${teamMsg.ok ? " ok" : ""}`} role="status" aria-live="polite">
-                  {teamMsg.text}
-                </p>
-              )}
-            </form>
-
-            <div className="card">
-              <h2>Organization members</h2>
-              {team.length === 0 ? (
-                <p className="empty-note">
-                  No members loaded yet. Once <code>GET {routes.api_list_employees}</code> is wired,
-                  your team will appear here.
-                </p>
-              ) : (
-                <div className="team-list">
-                  {team.map((emp) => (
-                    <div className="team-row" key={emp.emp_id || emp.email}>
-                      <div className="team-info">
-                        <span className="team-name">
-                          {emp.name}
-                          {emp.label ? ` · ${emp.label}` : ""}
-                        </span>
-                        <span className="team-meta">
-                          {emp.email} · {emp.role}
-                        </span>
-                      </div>
-                      <div className="team-right">
-                        <span className="dash-role">{emp.status}</span>
-                        {emp.status === "invited" && (
-                          <button
-                            type="button"
-                            className="btn-sm"
-                            disabled={resendEmail === emp.email}
-                            onClick={() => handleResend(emp.email)}
-                          >
-                            {resendEmail === emp.email ? "Sending…" : "Resend invite"}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
+            <div className="dash-grid">
+              <div className="card">
+                <div className="card-label">Organization</div>
+                <div className="card-val" style={{ fontSize: "1.4rem" }}>
+                  {me.org_name || me.name || "Your Organization"}
                 </div>
-              )}
+                <div className="card-sub">
+                  Domain: {me.email?.split("@")[1] || "—"}
+                </div>
+              </div>
+              <div className="card">
+                <div className="card-label">Admin contact</div>
+                <div className="card-val" style={{ fontSize: "1.15rem", wordBreak: "break-word" }}>
+                  {me.email}
+                </div>
+                <div className="card-sub">Primary organization admin</div>
+              </div>
+              <div className="card">
+                <div className="card-label">Settings</div>
+                <div className="card-val" style={{ fontSize: "1.4rem" }}>
+                  Standard
+                </div>
+                <div className="card-sub">Org settings API coming soon</div>
+              </div>
             </div>
           </>
         )}
