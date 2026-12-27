@@ -97,9 +97,22 @@ def set_password(data: schema.SetPassword, db: SessionDep):
     response_model=schema.MessageResponse,
     status_code=status.HTTP_200_OK
 )
-def request_code_to_verify_user(data: schema.RegisteredEmail, db: SessionDep):
-    service.request_code_to_verify(db, data.email)
-    return {"message": "If that email is waiting for a password, we've sent a code."}
+def request_code_to_verify_user(
+        admin: Require_Admin,
+        data: schema.RegisteredEmail,
+        db: SessionDep
+):
+    try:
+        service.request_code_to_verify(db, admin.org_id, data.email)
+        return {"message": "Verification email resent!"}
+    except exception.VerificationClosed as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except emp_exception.EmpDoesNotExists as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except exception.WrongEmployeeSelection as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except exception.VerificationNotExpired as e:
+        raise HTTPException(status_code=429, detail=str(e))
 
 
 @router.get(routes.page_signin)

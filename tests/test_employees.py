@@ -50,10 +50,14 @@ def test_list_employees_requires_admin_auth_and_role(client, db):
     db.add_all([emp, mgr])
     db.commit()
 
+    assert client.post(routes.api_login, json={"email": "admin@empauth.com", "password": "adminpass123"}).status_code == 200
     for user_email in ("worker@empauth.com", "mgr@empauth.com"):
         assert client.post(routes.api_request_code, json={"email": user_email}).status_code == 200
         tok = process_next_email_job(db)
         assert client.post(routes.api_set_password, json={"token": tok, "password": "userpass123"}).status_code == 200
+
+    client.post(routes.api_logout)
+    for user_email in ("worker@empauth.com", "mgr@empauth.com"):
         assert client.post(routes.api_login, json={"email": user_email, "password": "userpass123"}).status_code == 200
 
         res = client.get(routes.api_list_employees)
@@ -156,8 +160,10 @@ def test_invite_employee_requires_admin(client, db):
     )
     db.add(emp)
     db.commit()
+    assert client.post(routes.api_login, json={"email": "admin@invguard.com", "password": "adminpass123"}).status_code == 200
     assert client.post(routes.api_request_code, json={"email": "emp@invguard.com"}).status_code == 200
     tok = process_next_email_job(db)
+    client.post(routes.api_logout)
     assert client.post(routes.api_set_password, json={"token": tok, "password": "emppassword123"}).status_code == 200
     assert client.post(routes.api_login, json={"email": "emp@invguard.com", "password": "emppassword123"}).status_code == 200
 
@@ -237,6 +243,7 @@ def test_invite_employee_duplicate_rate_limit_and_invalid_role(client, db):
 
 def test_invite_employee_manager_validation(client, db):
     org_a = _create_verified_org_admin(client, db, "admin@mgra.com", "MgrA")
+    _create_verified_org_admin(client, db, "admin@mgrb.com", "MgrB")
 
     admin_a = db.scalars(select(Employees).where(Employees.email == "admin@mgra.com")).one()
     admin_b = db.scalars(select(Employees).where(Employees.email == "admin@mgrb.com")).one()

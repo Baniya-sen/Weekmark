@@ -14,7 +14,8 @@ class RouteSettings(BaseModel):
     page_set_password: str = "/auth/set-password"
 
     # API routes
-    api_create_org: str = "/organization"
+    api_get_org: str = "/organization"
+    api_create_org: str = "/organization/create"
     api_verify_org: str = "/organization/verify"
     api_request_code: str = "/auth/request-code"
     api_verify_code: str = "/auth/verify-code"

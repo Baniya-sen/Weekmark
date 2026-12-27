@@ -117,7 +117,9 @@ def test_token_replay_and_expiry_blocked(client, db):
 
 def test_request_code_rate_limit_and_no_enumeration(client, db):
     _register_and_activate_admin(client, db, email="admin@rateco.com", name="Rate Co")
+    _register_and_activate_admin(client, db, email="admin@otherco.com", name="Other Co")
     org = db.scalars(select(Organizations).where(Organizations.domain == "rateco.com")).one()
+    other_org = db.scalars(select(Organizations).where(Organizations.domain == "otherco.com")).one()
 
     emp = Employees(
         org_id=org.org_id,
@@ -126,23 +128,34 @@ def test_request_code_rate_limit_and_no_enumeration(client, db):
         role="employee",
         status="invited",
     )
-    db.add(emp)
+    other_emp = Employees(
+        org_id=other_org.org_id,
+        email="o@otherco.com",
+        name="Other User",
+        role="employee",
+        status="invited",
+    )
+    db.add_all([emp, other_emp])
     db.commit()
 
-    # First request enqueues a job
+    # Unauthenticated request-code is blocked -> 401
+    assert client.post(routes.api_request_code, json={"email": "r@rateco.com"}).status_code == 401
+
+    assert client.post(routes.api_login, json={"email": "admin@rateco.com", "password": "strongpassword123"}).status_code == 200
+
+    # First admin resend enqueues a job
     r1 = client.post(routes.api_request_code, json={"email": "r@rateco.com"})
     assert r1.status_code == 200
     assert process_next_email_job(db) is not None
 
-    # Within 1 minute, a second request-code should not enqueue another job
+    # Within cooldown, a second resend returns 429 and enqueues nothing
     r2 = client.post(routes.api_request_code, json={"email": "r@rateco.com"})
-    assert r2.status_code == 200
+    assert r2.status_code == 429
     assert process_next_email_job(db) is None
 
-    # Unknown email returns same 200 generic message and enqueues nothing
-    r3 = client.post(routes.api_request_code, json={"email": "nobody@unknown.com"})
-    assert r3.status_code == 200
-    assert r1.json()["message"] == r3.json()["message"]
+    # Unknown email or cross-org employee -> 404
+    assert client.post(routes.api_request_code, json={"email": "nobody@unknown.com"}).status_code == 404
+    assert client.post(routes.api_request_code, json={"email": "o@otherco.com"}).status_code == 404
     assert process_next_email_job(db) is None
 
 
@@ -160,6 +173,7 @@ def test_invite_employee_flow_preserves_role(client, db):
     db.add(emp)
     db.commit()
 
+    assert client.post(routes.api_login, json={"email": "admin@team.com", "password": "strongpassword123"}).status_code == 200
     assert client.post(routes.api_request_code, json={"email": "dev@team.com"}).status_code == 200
     emp_token = process_next_email_job(db)
     assert emp_token is not None
@@ -335,12 +349,15 @@ def test_double_click_request_code_only_enqueues_once(client, db):
     db.add(emp)
     db.commit()
 
+    assert client.post(routes.api_login, json={"email": "admin@dbl.com", "password": "strongpassword123"}).status_code == 200
+
     def hit_request_code():
         return client.post(routes.api_request_code, json={"email": "user@dbl.com"}).status_code
 
     with ThreadPoolExecutor(max_workers=5) as pool:
         statuses = list(pool.map(lambda _: hit_request_code(), range(5)))
 
-    assert statuses == [200] * 5
+    assert statuses.count(200) == 1
+    assert statuses.count(429) == 4
     jobs = db.scalars(select(EmailJob).where(EmailJob.to_email == "user@dbl.com")).all()
     assert len(jobs) == 1

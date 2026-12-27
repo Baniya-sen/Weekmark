@@ -63,34 +63,39 @@ def verify_and_save_pass(db: Session, data: schema.SetPassword) -> None:
         db.commit()
 
 
-def request_code_to_verify(db: Session, email: str) -> None:
-    email = email.lower()
+def request_code_to_verify(db: Session, admin_org_id, email: str) -> None:
+    email = email.strip().lower()
     try:
         employee = emp_services.get_user_by_email(db, email)
     except emp_exception.EmpDoesNotExists:
         employee = None
+
     now = datetime.now(UTC)
 
+    # If resend send by organization for employee
     if employee:
-        if employee.status != EmpStatus.invited:
-            return
-        if employee.invite_expires_at and employee.invite_expires_at <= now:
-            return
+        if employee.org_id != admin_org_id:
+            raise exception.WrongEmployeeSelection("Employee is not part of this organization!")
+        if employee.status == EmpStatus.active:
+            raise exception.VerificationClosed("Email already verified!")
+        if employee.status == EmpStatus.deleted:
+            raise exception.VerificationClosed("Employee does not exist!")
 
         kind, subject_id = TokenPurpose.invite_emp, employee.emp_id
 
+    # If resend sent by organization for themselves, but it will not happen,
+    # as to verify org, resend only be done manually by support team of "Weekmark"
     else:
         org = db.scalars(
-            select(
-                org_models.Organizations
-            )
+            select(org_models.Organizations)
             .where(
                 org_models.Organizations.registered_email == email,
                 org_models.Organizations.verified.is_(False)
             )
         ).one_or_none()
 
-        if org is None: return
+        if org is None:
+            raise emp_exception.EmpDoesNotExists("Employee does not exist!")
 
         kind, subject_id = TokenPurpose.verify_org, org.org_id
 
@@ -102,12 +107,12 @@ def request_code_to_verify(db: Session, email: str) -> None:
         ttl=hold_resend,
         nx=True
     ):
-        return
+        raise exception.VerificationNotExpired(
+            "Email already sent. Try again after some time."
+        )
 
     recent = db.scalars(
-        select(
-            models.TokenVerification
-        )
+        select(models.TokenVerification)
         .where(
             models.TokenVerification.purpose == kind,
             models.TokenVerification.subject_id == subject_id,
@@ -115,7 +120,10 @@ def request_code_to_verify(db: Session, email: str) -> None:
         )
         .limit(1)
     ).first()
-    if recent: return
+    if recent:
+        raise exception.VerificationNotExpired(
+            "Email already sent. Try again after some time."
+        )
 
     subject, text_body, html_body = request_code_email(kind)
     enqueue(

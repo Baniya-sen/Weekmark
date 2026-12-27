@@ -125,18 +125,22 @@ def test_expired_invite_and_db_resend_cooldown_fallback(client, db):
     db.add_all([expired_emp, active_emp, valid_emp])
     db.commit()
 
+    assert client.post(routes.api_login, json={"email": "a@coolco.com", "password": "coolpassword123"}).status_code == 200
+
+    # Expired invite CAN be resent by admin -> 200
     assert client.post(routes.api_request_code, json={"email": "expired@coolco.com"}).status_code == 200
+    assert process_next_email_job(db) is not None
+
+    # Active employee cannot be resent -> 400
+    assert client.post(routes.api_request_code, json={"email": "active@coolco.com"}).status_code == 400
     assert process_next_email_job(db) is None
 
-    assert client.post(routes.api_request_code, json={"email": "active@coolco.com"}).status_code == 200
-    assert process_next_email_job(db) is None
-
-    # Valid invite sends once, then even if Redis is wiped, Postgres 6h fallback blocks second send
+    # Valid invite sends once, then even if Redis is wiped, Postgres 6h fallback blocks second send -> 429
     assert client.post(routes.api_request_code, json={"email": "valid@coolco.com"}).status_code == 200
     assert process_next_email_job(db) is not None
 
     cache._r.kv.clear()
-    assert client.post(routes.api_request_code, json={"email": "valid@coolco.com"}).status_code == 200
+    assert client.post(routes.api_request_code, json={"email": "valid@coolco.com"}).status_code == 429
     assert process_next_email_job(db) is None
 
     # Token count in DB for valid_emp should still be 1
@@ -147,3 +151,91 @@ def test_expired_invite_and_db_resend_cooldown_fallback(client, db):
         )
     ).all()
     assert len(rows) == 1
+
+
+def test_admin_resend_guards_deleted_non_admin_and_whitespace(client, db):
+    client.post(routes.api_create_org, json={"name": "EdgeCo", "registered_email": "admin@edgeco.com"})
+    t = process_next_email_job(db)
+    assert client.post(routes.api_set_password, json={"token": t, "password": "edgepassword123"}).status_code == 200
+    org = db.scalars(select(Organizations).where(Organizations.domain == "edgeco.com")).one()
+
+    deleted_emp = Employees(
+        org_id=org.org_id,
+        email="del@edgeco.com",
+        name="Deleted",
+        role="employee",
+        status="deleted",
+    )
+    mgr_emp = Employees(
+        org_id=org.org_id,
+        email="mgr@edgeco.com",
+        name="Manager",
+        role="manager",
+        status="invited",
+    )
+    inv_emp = Employees(
+        org_id=org.org_id,
+        email="inv@edgeco.com",
+        name="Invited",
+        role="employee",
+        status="invited",
+    )
+    db.add_all([deleted_emp, mgr_emp, inv_emp])
+    db.commit()
+
+    # Admin login
+    assert client.post(routes.api_login, json={"email": "admin@edgeco.com", "password": "edgepassword123"}).status_code == 200
+
+    # Deleted employee cannot be resent -> 400
+    assert client.post(routes.api_request_code, json={"email": "del@edgeco.com"}).status_code == 400
+    assert process_next_email_job(db) is None
+
+    # Whitespace + uppercase email normalizes cleanly -> 200, then full first-sign-in flow works
+    assert client.post(routes.api_request_code, json={"email": "  INV@EDGECO.COM  "}).status_code == 200
+    inv_token = process_next_email_job(db)
+    assert inv_token is not None
+
+    # Activate manager so we can test non-admin 403 on request-code
+    assert client.post(routes.api_request_code, json={"email": "mgr@edgeco.com"}).status_code == 200
+    mgr_token = process_next_email_job(db)
+    client.post(routes.api_logout)
+
+    # First-sign-in flow for invited employee: verify-code -> set-password -> login
+    assert client.post(routes.api_verify_code, json={"token": inv_token}).status_code == 200
+    assert client.post(routes.api_set_password, json={"token": inv_token, "password": "invpassword123"}).status_code == 200
+    assert client.post(routes.api_login, json={"email": "inv@edgeco.com", "password": "invpassword123"}).status_code == 200
+    assert client.post(routes.api_request_code, json={"email": "mgr@edgeco.com"}).status_code == 403
+    client.post(routes.api_logout)
+
+    # Manager also gets 403 on admin-only resend
+    assert client.post(routes.api_set_password, json={"token": mgr_token, "password": "mgrpassword123"}).status_code == 200
+    assert client.post(routes.api_login, json={"email": "mgr@edgeco.com", "password": "mgrpassword123"}).status_code == 200
+    assert client.post(routes.api_request_code, json={"email": "del@edgeco.com"}).status_code == 403
+
+
+def test_redis_atomic_pipeline_session_and_set_helpers():
+    cache.add_to_set("test:set", "tok1", ttl=60)
+    assert "tok1" in cache.get_set("test:set")
+
+    cache._r.kv["rl:email:u@x.com"] = "3"
+    cache.set_key_with_set_in_pipe(
+        key="session:abc",
+        value={"emp_id": 1, "role": "admin"},
+        ttl=120,
+        set_key="user_sessions:1",
+        set_value="abc",
+        delete_key="rl:email:u@x.com",
+    )
+    assert cache.get("session:abc") == {"emp_id": 1, "role": "admin"}
+    assert "abc" in cache.get_set("user_sessions:1")
+    assert cache.get_count("rl:email:u@x.com") == 0
+
+    cache.set_key_with_set_in_pipe(
+        key="session:def",
+        value={"emp_id": 1, "role": "admin"},
+        ttl=120,
+        set_key="user_sessions:1",
+        set_value="def",
+    )
+    assert cache.get("session:def") == {"emp_id": 1, "role": "admin"}
+    assert {"abc", "def"}.issubset(cache.get_set("user_sessions:1"))

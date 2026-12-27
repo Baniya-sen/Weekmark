@@ -24,3 +24,15 @@ class WrongEmailOrPass(Exception):
 
 class TooManyLoginAttempts(Exception):
     pass
+
+
+class VerificationNotExpired(Exception):
+    pass
+
+
+class VerificationClosed(Exception):
+    pass
+
+
+class WrongEmployeeSelection(Exception):
+    pass

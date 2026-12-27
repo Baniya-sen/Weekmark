@@ -7,7 +7,7 @@ const DEFAULT_ROUTES = {
   page_signup: "/signup",
   page_first_sign_in: "/auth/first-sign-in",
   page_set_password: "/auth/set-password",
-  api_create_org: "/organization",
+  api_create_org: "/organization/create",
   api_get_org: "/organization",
   api_verify_org: "/organization/verify",
   api_request_code: "/auth/request-code",
