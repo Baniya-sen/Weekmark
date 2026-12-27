@@ -1,3 +1,4 @@
+import builtins
 import json
 import logging
 
@@ -10,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 class Cache:
     def __init__(self, redis_url: str):
-        self._r: redis.Redis = redis.from_url(
+        self._r: redis.Redis = redis.Redis.from_url(
             url=redis_url,
             decode_responses=True,
             socket_connect_timeout=AppLimits.redis_timeout_sec,
@@ -20,7 +21,9 @@ class Cache:
     def get(self, key: str) -> dict | None:
         try:
             raw = self._r.get(key)
-            return json.loads(raw) if raw else None
+            if not isinstance(raw, str):
+                return None
+            return json.loads(raw)
         except (redis.RedisError, json.JSONDecodeError) as e:
             logger.warning("Cache get failed (%s): %s", key, e)
             return None
@@ -28,21 +31,20 @@ class Cache:
     def get_count(self, key: str) -> int:
         try:
             raw = self._r.get(key)
-            return int(raw) if raw else 0
-        except (redis.RedisError, json.JSONDecodeError) as e:
+            return int(raw) if isinstance(raw, str) else 0
+        except (redis.RedisError, ValueError) as e:
             logger.warning("Cache get count failed (%s): %s", key, e)
             return 0
 
     def set(self, key: str, value: dict, ttl: int, nx: bool = False) -> bool:
-        if ttl <= 0: return False
+        if ttl <= 0:
+            return False
 
         try:
-            value = json.dumps(value)
-            return bool(self._r.set(key, value, ex=ttl, nx=nx))
+            payload = json.dumps(value)
+            return bool(self._r.set(key, payload, ex=ttl, nx=nx))
         except redis.RedisError as e:
-            logger.warning(
-                "Cache set failed (%s): (%s): %s", key, value, e
-            )
+            logger.warning("Cache set failed (%s): %s", key, e)
             return True
 
     def delete(self, *keys: str) -> None:
@@ -56,9 +58,10 @@ class Cache:
             )
             return
 
-    def get_set(self, key: str) -> "set[str]":
+    def get_set(self, key: str) -> builtins.set[str]:
         try:
-            return self._r.smembers(key)
+            members = self._r.smembers(key)
+            return members if isinstance(members, set) else set()
         except redis.RedisError as e:
             logger.warning("Cache get set failed (%s): %s", key, e)
             return set()
@@ -92,6 +95,19 @@ class Cache:
         except redis.RedisError as e:
             logger.warning(
                 "Cache increase failed (%s): %s", key, e
+            )
+            return
+
+    def delete_key_with_set_in_pipe(self, key: str, set_key: str, set_value: str) -> None:
+        try:
+            with self._r.pipeline() as pipe:
+                pipe.delete(key)
+                pipe.srem(set_key, set_value)
+                pipe.execute()
+        except redis.RedisError as e:
+            logger.warning(
+                "Cache delete key with set failed (%s), (%s), (%s): %s",
+                key, set_key, set_value, e
             )
             return
 

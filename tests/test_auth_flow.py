@@ -308,6 +308,8 @@ def test_redis_cache_hit_backfill_logout_and_fail_open(client, db):
         def sadd(self, *a, **kw): raise redis.RedisError("down")
         def srem(self, *a, **kw): raise redis.RedisError("down")
         def expire(self, *a, **kw): raise redis.RedisError("down")
+        def incr(self, *a, **kw): raise redis.RedisError("down")
+        def pipeline(self, *a, **kw): raise redis.RedisError("down")
 
     cache._r = BrokenRedis()
     assert client.post(routes.api_login, json={"email": "cache@weekmark.com", "password": "cachepassword123"}).status_code == 200

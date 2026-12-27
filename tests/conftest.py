@@ -81,6 +81,32 @@ class FakeRedis:
         self.kv[key] = str(val)
         return val
 
+    def pipeline(self):
+        parent = self
+
+        class _FakePipe:
+            def __init__(self):
+                self._ops = []
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def delete(self, *keys: str):
+                self._ops.append(lambda: parent.delete(*keys))
+                return self
+
+            def srem(self, key: str, *values: str):
+                self._ops.append(lambda: parent.srem(key, *values))
+                return self
+
+            def execute(self):
+                return [op() for op in self._ops]
+
+        return _FakePipe()
+
 
 @pytest.fixture(autouse=True)
 def reset_database():

@@ -1,6 +1,15 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Cookie,
+    Depends,
+    HTTPException,
+    Request,
+    Response,
+    status,
+)
 from fastapi.responses import FileResponse, RedirectResponse
 
 from auth import exception, schema, service
@@ -133,10 +142,11 @@ def login(data: schema.LoginEmailPass, request: Request, response: Response, db:
 )
 def logout(
         response: Response,
-        db: SessionDep,
-        user_session: str | None = Cookie(default=None),
+        background_tasks: BackgroundTasks,
+        user_session: str | None = Cookie(default=None)
 ):
-    service.user_logout(user_session, db)
+    if user_session is not None:
+        background_tasks.add_task(service.user_logout, user_session)
     response.delete_cookie(
         key="user_session",
         httponly=True,

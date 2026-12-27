@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -14,6 +14,7 @@ from employees import service as emp_services
 from jobs.queue import enqueue
 from organizations import models as org_models
 from organizations import service as org_service
+from postgres import SessionLocal
 from redis_client import cache
 
 
@@ -189,19 +190,26 @@ def get_user_session_from_db(db, token):
     return saved_session
 
 
-def user_logout(token: str | None, db: Session):
+def user_logout(token: str | None):
     if token is None:
         return
 
-    saved_session = get_user_session_from_db(db, token)
+    token_hash = token_service.get_token_hash(token)
 
-    if saved_session:
-        saved_hash = saved_session.token_hash
-        cache.delete(f"{cachePrefix.s_prefix}{saved_hash}")
-        cache.remove_from_set(f"{cachePrefix.u_prefix}{saved_session.emp_id}", saved_hash)
-
-        db.delete(saved_session)
+    with SessionLocal() as db:
+        deleted_user_id = db.scalar(
+            delete(models.UserSession)
+            .where(models.UserSession.token_hash == token_hash)
+            .returning(models.UserSession.emp_id)
+        )
         db.commit()
+
+        if deleted_user_id:
+            cache.delete_key_with_set_in_pipe(
+                key=f"{cachePrefix.s_prefix}{token_hash}",
+                set_key=f"{cachePrefix.u_prefix}{deleted_user_id}",
+                set_value=token_hash
+            )
 
 
 def get_user_me_detail(token: str, db: Session) -> schema.SessionUser:
