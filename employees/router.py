@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, status
 
-from auth.router import Require_Admin
+from auth.dependencies import Require_Admin
 from config import get_configs
 from employees import exception, schema, service
 from postgres import SessionDep

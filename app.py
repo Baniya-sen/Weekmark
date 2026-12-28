@@ -4,7 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from auth.router import Current_User_Optional
+from auth.dependencies import Current_User_Optional
 from auth.router import router as auth_router
 from config import get_configs
 from employees.router import router as emp_router

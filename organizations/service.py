@@ -88,3 +88,14 @@ def verify_organization(db: Session, org_id: int) -> models.Organizations:
 
     org.verified = True
     return org
+
+
+def get_organisation(db: Session, admin_org_id: int) -> schema.ResponseOrganization:
+    org = db.scalars(
+        select(models.Organizations)
+        .where(models.Organizations.org_id == admin_org_id)
+    ).one_or_none()
+    if org is None:
+        raise exception.OrgDoesNotExists("This organization does not exists!")
+
+    return schema.ResponseOrganization.model_validate(org)

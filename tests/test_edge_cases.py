@@ -239,3 +239,64 @@ def test_redis_atomic_pipeline_session_and_set_helpers():
     )
     assert cache.get("session:def") == {"emp_id": 1, "role": "admin"}
     assert {"abc", "def"}.issubset(cache.get_set("user_sessions:1"))
+
+
+def test_get_organization_auth_scoping_and_missing_org_404(client, db):
+    # Unauthenticated -> 401
+    assert client.get(routes.api_get_org).status_code == 401
+
+    # Create two orgs
+    client.post(
+        routes.api_create_org,
+        json={"name": "Alpha Org", "registered_email": "admin@alpha.com", "industry": "SaaS"},
+    )
+    tok_a = process_next_email_job(db)
+    assert client.post(routes.api_set_password, json={"token": tok_a, "password": "alphapassword123"}).status_code == 200
+
+    client.post(
+        routes.api_create_org,
+        json={"name": "Beta Org", "registered_email": "admin@beta.com", "industry": "FinTech"},
+    )
+    tok_b = process_next_email_job(db)
+    assert client.post(routes.api_set_password, json={"token": tok_b, "password": "betapassword123"}).status_code == 200
+
+    org_a = db.scalars(select(Organizations).where(Organizations.domain == "alpha.com")).one()
+
+    # Non-admin employee -> 403
+    emp = Employees(
+        org_id=org_a.org_id,
+        email="user@alpha.com",
+        name="Alpha User",
+        role="employee",
+        status="invited",
+    )
+    db.add(emp)
+    db.commit()
+
+    assert client.post(routes.api_login, json={"email": "admin@alpha.com", "password": "alphapassword123"}).status_code == 200
+    assert client.post(routes.api_request_code, json={"email": "user@alpha.com"}).status_code == 200
+    emp_tok = process_next_email_job(db)
+
+    # Admin gets their own org only
+    res = client.get(routes.api_get_org)
+    assert res.status_code == 200
+    assert res.json() == {
+        "registered_email": "admin@alpha.com",
+        "domain": "alpha.com",
+        "name": "Alpha Org",
+        "industry": "SaaS",
+    }
+
+    # Log in as employee -> 403
+    client.post(routes.api_logout)
+    assert client.post(routes.api_set_password, json={"token": emp_tok, "password": "userpassword123"}).status_code == 200
+    assert client.post(routes.api_login, json={"email": "user@alpha.com", "password": "userpassword123"}).status_code == 200
+    assert client.get(routes.api_get_org).status_code == 403
+    client.post(routes.api_logout)
+
+    # Stale cached admin session whose org row was deleted -> 404 (not 500)
+    assert client.post(routes.api_login, json={"email": "admin@beta.com", "password": "betapassword123"}).status_code == 200
+    org_b = db.scalars(select(Organizations).where(Organizations.domain == "beta.com")).one()
+    db.delete(org_b)
+    db.commit()
+    assert client.get(routes.api_get_org).status_code == 404

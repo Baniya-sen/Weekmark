@@ -1,10 +1,7 @@
-from typing import Annotated
-
 from fastapi import (
     APIRouter,
     BackgroundTasks,
     Cookie,
-    Depends,
     HTTPException,
     Request,
     Response,
@@ -12,40 +9,14 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse, RedirectResponse
 
-from auth import exception, schema, service
-from config import AppLimits, EmpRole, get_configs
+from auth import dependencies, exception, schema, service
+from config import AppLimits, get_configs
 from employees import exception as emp_exception
 from organizations import exception as org_exception
 from postgres import SessionDep
 
 router = APIRouter()
 routes = get_configs().routes
-
-
-def get_optional_user(
-        db: SessionDep,
-        user_session: str | None = Cookie(default=None)
-) -> schema.SessionUser | None:
-    if not user_session:
-        return None
-    try:
-        return service.get_user_me_detail(user_session, db)
-    except exception.SessionTempered:
-        return None
-
-
-Current_User_Optional = Annotated[schema.SessionUser | None, Depends(get_optional_user)]
-
-
-def check_user_admin(user: Current_User_Optional) -> schema.SessionUser:
-    if not user:
-        raise HTTPException(status_code=401, detail="Not authenticated!")
-    if user.role != EmpRole.admin:
-        raise HTTPException(status_code=403, detail="Admin access required!")
-    return user
-
-
-Require_Admin = Annotated[schema.SessionUser, Depends(check_user_admin)]
 
 
 @router.get(routes.page_first_sign_in, status_code=status.HTTP_200_OK)
@@ -98,7 +69,7 @@ def set_password(data: schema.SetPassword, db: SessionDep):
     status_code=status.HTTP_200_OK
 )
 def request_code_to_verify_user(
-        admin: Require_Admin,
+        admin: dependencies.Require_Admin,
         data: schema.RegisteredEmail,
         db: SessionDep
 ):
@@ -116,7 +87,7 @@ def request_code_to_verify_user(
 
 
 @router.get(routes.page_signin)
-def signin_page(user: Current_User_Optional):
+def signin_page(user: dependencies.Current_User_Optional):
     if user:
         return RedirectResponse(routes.page_home, status_code=303)
     return FileResponse("frontend/dist/index.html")
@@ -174,7 +145,7 @@ def logout(
     response_model=schema.UserMeDetails,
     status_code=status.HTTP_200_OK
 )
-def get_user_info(user: Current_User_Optional):
+def get_user_info(user: dependencies.Current_User_Optional):
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated")
 
