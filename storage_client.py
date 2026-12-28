@@ -85,6 +85,7 @@ class ObjectStorage:
 
 
 _cfg = get_configs()
+
 storage = ObjectStorage(
     endpoint_url=_cfg.aws_endpoint_url_s3,
     aws_access_key=_cfg.aws_access_key_id,
