@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     app_base_url: str = "http://127.0.0.1:8000"
     database_url: str
     redis_database: str
+    aws_endpoint_url_s3: str
+    aws_access_key_id: str
+    aws_secret_access_key: str
+    aws_region: str
+    s3_bucket: str
     routes: RouteSettings = RouteSettings()
 
     @property
@@ -85,6 +90,10 @@ class AppLimits:
     job_backoff_sec: ClassVar[int] = 30
     worker_sleep_sec: ClassVar[int] = 2
     redis_timeout_sec: ClassVar[int] = 2
+    avatar_put_url_sec: ClassVar[int] = 120
+    avatar_get_url_sec: ClassVar[int] = 2 * 60 * 60
+    avatar_max_bytes: ClassVar[int] = 5 * 1024 * 1024
+    avatar_preview_max_bytes: ClassVar[int] = 200 * 1024
 
 
 @lru_cache

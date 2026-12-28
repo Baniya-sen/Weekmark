@@ -6,3 +6,4 @@ psycopg[binary]
 pwdlib[argon2]
 email-validator
 redis
+boto3

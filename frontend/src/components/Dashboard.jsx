@@ -7,8 +7,28 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 function initials(name, email) {
   const src = (name || email || "?").trim();
   const parts = src.split(/\s+/);
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   return src.slice(0, 2).toUpperCase();
+}
+
+function EmpAvatar({ emp }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const src = emp.avatar_url || emp.image_url;
+
+  return (
+    <div className="emp-avatar" aria-hidden="true">
+      {src && !imgFailed ? (
+        <img
+          className="emp-avatar-img"
+          src={src}
+          alt={emp.name || emp.email}
+          onError={() => setImgFailed(true)}
+        />
+      ) : (
+        initials(emp.name, emp.email)
+      )}
+    </div>
+  );
 }
 
 export default function Dashboard({ me, onSignOut, busy, status }) {
@@ -438,9 +458,7 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
                     >
                       <div>
                         <div className="emp-top">
-                          <div className="emp-avatar" aria-hidden="true">
-                            {initials(emp.name, emp.email)}
-                          </div>
+                          <EmpAvatar emp={emp} />
                           <div>
                             <div className="emp-name">{emp.name}</div>
                             <div className="emp-email">{emp.email}</div>
