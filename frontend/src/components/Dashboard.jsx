@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../api/client";
 import { useRoutes } from "../routesContext";
+import {
+  ALLOWED_AVATAR_TYPES,
+  MAX_AVATAR_BYTES,
+  createAvatarPreview,
+} from "../utils/image";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 
@@ -14,6 +19,10 @@ function initials(name, email) {
 function EmpAvatar({ emp }) {
   const [imgFailed, setImgFailed] = useState(false);
   const src = emp.avatar_url || emp.image_url;
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [src]);
 
   return (
     <div className="emp-avatar" aria-hidden="true">
@@ -41,6 +50,7 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
     ...(isManager ? [{ id: "approvals", label: "Approvals" }] : []),
     ...(isAdmin ? [{ id: "employees", label: "Employees" }] : []),
     ...(isAdmin ? [{ id: "organization", label: "Organization" }] : []),
+    { id: "profile", label: "Profile" },
   ];
 
   const [tab, setTab] = useState("timesheet");
@@ -67,6 +77,13 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
   const [org, setOrg] = useState(null);
   const [orgLoaded, setOrgLoaded] = useState(false);
   const [orgErr, setOrgErr] = useState("");
+
+  // Profile self-service state (all users)
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState(me.avatar_url || "");
+  const [profileLabel, setProfileLabel] = useState(me.label || "");
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileMsg, setProfileMsg] = useState(null);
 
   useEffect(() => {
     if (!isAdmin || tab !== "employees" || employeesLoaded) return;
@@ -166,6 +183,96 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
       });
     } finally {
       setResendEmail("");
+    }
+  }
+
+  async function handleAvatarSelect(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    if (!ALLOWED_AVATAR_TYPES.includes(file.type)) {
+      setProfileMsg({ text: "Please choose a JPEG, PNG, or WebP image.", ok: false });
+      return;
+    }
+    if (file.size <= 0 || file.size > MAX_AVATAR_BYTES) {
+      setProfileMsg({ text: "Image must be smaller than 5 MB.", ok: false });
+      return;
+    }
+
+    setAvatarBusy(true);
+    setProfileMsg(null);
+    try {
+      const previewBlob = await createAvatarPreview(file, 256);
+
+      const uploadMeta = await apiRequest(routes.api_avatar_upload_url, {
+        method: "POST",
+        body: {
+          content_type: file.type,
+          size_bytes: file.size,
+          preview_content_type: "image/webp",
+          preview_size_bytes: previewBlob.size,
+        },
+      });
+
+      const [origRes, prevRes] = await Promise.all([
+        fetch(uploadMeta.original_upload_url, {
+          method: "PUT",
+          headers: { "Content-Type": file.type },
+          body: file,
+        }),
+        fetch(uploadMeta.preview_upload_url, {
+          method: "PUT",
+          headers: { "Content-Type": "image/webp" },
+          body: previewBlob,
+        }),
+      ]);
+
+      if (!origRes.ok || !prevRes.ok) {
+        throw new Error("Image upload failed. Please try again.");
+      }
+
+      const confirmed = await apiRequest(routes.api_avatar_confirm, {
+        method: "POST",
+        body: {
+          original_key: uploadMeta.original_key,
+          preview_key: uploadMeta.preview_key,
+        },
+      });
+
+      if (confirmed?.avatar_url) {
+        setProfileAvatarUrl(confirmed.avatar_url);
+        setEmployees((prev) =>
+          prev.map((emp) =>
+            emp.emp_id === me.emp_id || emp.email === me.email
+              ? { ...emp, avatar_url: confirmed.avatar_url }
+              : emp
+          )
+        );
+      }
+      setProfileMsg({ text: "Profile photo updated.", ok: true });
+    } catch (err) {
+      setProfileMsg({ text: err.message || "Could not update photo.", ok: false });
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  async function handleProfileSave(e) {
+    e.preventDefault();
+    setProfileBusy(true);
+    setProfileMsg(null);
+    try {
+      const res = await apiRequest(routes.api_update_profile, {
+        method: "PATCH",
+        body: { label: profileLabel.trim() || null },
+      });
+      if (res && "label" in res) setProfileLabel(res.label || "");
+      setProfileMsg({ text: res?.message || "Profile updated.", ok: true });
+    } catch (err) {
+      setProfileMsg({ text: err.message || "Could not update profile.", ok: false });
+    } finally {
+      setProfileBusy(false);
     }
   }
 
@@ -542,6 +649,93 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
                 </div>
               </div>
             )}
+          </>
+        )}
+
+        {tab === "profile" && (
+          <>
+            <div className="dash-head">
+              <div>
+                <h1>Profile</h1>
+                <p className="sub">Update your photo and personal label.</p>
+              </div>
+            </div>
+
+            {profileMsg?.text && (
+              <p
+                className={`msg${profileMsg.ok ? " ok" : ""}`}
+                style={{ marginTop: 0, marginBottom: 16 }}
+                role="status"
+                aria-live="polite"
+              >
+                {profileMsg.text}
+              </p>
+            )}
+
+            <div className="card" style={{ marginBottom: 24 }}>
+              <h2>Profile photo</h2>
+              <div className="emp-top" style={{ alignItems: "center", textAlign: "center" }}>
+                <EmpAvatar emp={{ ...me, avatar_url: profileAvatarUrl }} />
+                <div>
+                  <label className="btn-sm" style={{ display: "inline-block", cursor: avatarBusy ? "not-allowed" : "pointer" }}>
+                    {avatarBusy ? "Uploading…" : "Upload photo"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      hidden
+                      disabled={avatarBusy}
+                      onChange={handleAvatarSelect}
+                    />
+                  </label>
+                  <div className="card-sub" style={{ marginTop: 8 }}>
+                    JPEG, PNG, or WebP up to 5 MB. A 256×256 WebP preview is created in your browser.
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <form className="card" onSubmit={handleProfileSave}>
+              <h2>Personal details</h2>
+              <div className="form-grid">
+                <label htmlFor="prof-name">
+                  Full name <small>(managed by admin)</small>
+                  <input id="prof-name" value={me.name || ""} disabled />
+                </label>
+
+                <label htmlFor="prof-email">
+                  Email <small>(managed by admin)</small>
+                  <input id="prof-email" value={me.email || ""} disabled />
+                </label>
+
+                <label htmlFor="prof-role">
+                  Role <small>(managed by admin)</small>
+                  <input
+                    id="prof-role"
+                    value={me.role || ""}
+                    style={{ textTransform: "capitalize" }}
+                    disabled
+                  />
+                </label>
+
+                <label htmlFor="prof-label">
+                  Label <small>(optional, e.g. PM, RM)</small>
+                  <input
+                    id="prof-label"
+                    value={profileLabel}
+                    onChange={(e) => setProfileLabel(e.target.value)}
+                    maxLength={100}
+                    placeholder="PM"
+                  />
+                </label>
+              </div>
+
+              <div className="dash-actions">
+                <span className="card-sub">Name, email, and role can only be changed by an admin.</span>
+                <button className="go" type="submit" disabled={profileBusy}>
+                  {profileBusy ? "Saving…" : "Save profile"}
+                </button>
+              </div>
+            </form>
           </>
         )}
       </main>

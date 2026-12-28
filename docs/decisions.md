@@ -91,7 +91,43 @@ Short log of what we chose and why.
 - **Constants in `config.py`:** Centralize magic numbers and strings in `config.py` (`AppLimits`, `CacheSessionPrefix`, `EmpRole`, `EmpStatus`, `TokenPurpose`, `RouteSettings`), with all time durations unified in seconds (`*_sec`).
 - **Atomic state & clean structure:** Use atomic DB transactions and Redis pipelines where paired state must stay in sync, with modular service/router separation.
 
+## 2026-12-28 — `auth/dependencies.py`, `GET /organization`, and Neon Object Storage
+
+**Completed:**
+- **`auth/dependencies.py`:** Moved `get_optional_user`, `Current_User_Optional`, `check_user_admin`, and `Require_Admin` out of `auth/router.py` to prevent router-to-router circular imports.
+- **`GET /organization` (`organizations/router.py`, `organizations/service.py`):** Protected with `Require_Admin`, returns `ResponseOrganization` for `admin.org_id`, raises `OrgDoesNotExists` (`404`) if missing.
+- **Object Storage (`storage_client.py`):** Added `ObjectStorage` wrapping Neon's private S3-compatible bucket (`uploads`) with `s3v4`, `upload_to_storage` (presigned `PUT`), `get_from_storage` (presigned `GET`, fail-open), `delete_from_storage` (fail-open), and `verify_file_exists` (`head_object` checking `0 < size <= max_bytes` and `ContentType`, fail-closed). Configured via `Settings` + `AppLimits` in `config.py`. Verified offline (`tests/test_storage_client.py`, `35 passed`) and live against Neon Storage (`PUT 200`, `HEAD`, `GET 200`, `DELETE`).
+- **Employee cards UI (`Dashboard.jsx`, `index.css`):** Enlarged employee cards (`min-height: 260px`, `84px` circular avatar), tightened card typography, fixed `initials()` to use first letter of first and last word (e.g. `AP`), and added `EmpAvatar` to render `emp.avatar_url` with automatic fallback to initials.
+
+**Design Decisions:**
+- **Avatar upload flow (private S3 bucket, no file bytes through FastAPI):**
+  - Client resizes image via `<canvas>` to `256×256` WebP preview (`≤ 200 KB`) and uploads both **original** (`≤ 5 MB`) and **preview** directly to Neon Storage via 2 presigned `PUT` URLs under `avatars/{org_id}/{emp_id}/{uuid}/`.
+  - Confirm endpoint verifies prefix ownership + `head_object` size/type on **both** keys before saving `avatar_key` / `avatar_preview_key` in Postgres, then best-effort deletes old keys after commit.
+  - Cards display the **preview** URL (`avatar_url`); full original is loaded only when opened.
+- **Employee self-service profile permissions:**
+  - Employees can update their **own** non-admin fields (avatar, `label`, and similar personal info).
+  - Protected fields (`name`, `email`, `role`, `status`, `org_id`, `manager_id`) remain admin-only / immutable by the employee.
+
 **Next To Do:**
-1. **`GET /organization` (`organizations/router.py`):** Protect with `Require_Admin` and return `ResponseOrganization` (`name`, `domain`, `registered_email`, `industry`) for `admin.org_id` (frontend tab is already wired).
-2. **`timesheets/` (core feature):** DB model + endpoints to save/update weekly hours (`Mon–Fri`) and submit a week for approval, then wire the **Timesheets** tab.
-3. **Approvals:** Manager/admin endpoints to view, approve, and reject direct reports' submitted timesheets, then wire the **Approvals** tab.
+1. **Alembic migrations:** Replace `create_all` with Alembic (init, baseline migration, `alembic stamp head` on existing Neon DB, then autogenerate all future schema changes).
+2. **Avatar upload & employee self-service profile** (routes already added in `config.py` and wired in `Dashboard.jsx` **Profile** tab):
+   - Add nullable `avatar_key` and `avatar_preview_key` columns to `employees` via Alembic.
+   - Return presigned preview `GET` URL as `avatar_url` (fail-open `None` if unavailable) in `ResponseEmployee` on `GET /list-employees` (and optionally in `GET /account/me`).
+   - **`POST` `routes.api_avatar_upload_url`** (`"/account/avatar/upload-url"`, requires any logged-in user):
+     - **Input:** `{ content_type, size_bytes, preview_content_type, preview_size_bytes }`.
+     - **What to do:** Validate both types against allowlist (`image/jpeg`, `image/png`, `image/webp` for original; `image/webp` for preview) and sizes (`0 < size_bytes <= AppLimits.avatar_max_bytes`, `0 < preview_size_bytes <= AppLimits.avatar_preview_max_bytes`). Generate unique tenant-scoped keys under `avatars/{org_id}/{emp_id}/{uuid}/` (`original.{ext}` and `preview.webp`) and presign 2 `PUT` URLs via `storage.upload_to_storage`.
+     - **Output (`200 OK`):** `{ original_key, original_upload_url, preview_key, preview_upload_url }`.
+     - **Errors:** `401` not logged in; `400` unsupported content type or size out of range; `503` if presigning fails (`None`).
+   - **`POST` `routes.api_avatar_confirm`** (`"/account/avatar/confirm"`, requires any logged-in user):
+     - **Input:** `{ original_key, preview_key }`.
+     - **What to do:** Confirm **both** keys start with `avatars/{org_id}/{emp_id}/`. Verify both objects exist and pass `storage.verify_file_exists` (`head_object` checking size limit and MIME type). Save old keys, update `employees.avatar_key` and `employees.avatar_preview_key`, commit, then best-effort delete the old keys (fail-open).
+     - **Output (`200 OK`):** `{ avatar_url }` (presigned `GET` URL of the new **preview** object, or `null` if signing fails open).
+     - **Errors:** `401` not logged in; `403` key does not belong to `avatars/{org_id}/{emp_id}/`; `400` object missing or fails size/type verification.
+   - **`PATCH` `routes.api_update_profile`** (`"/account/profile"`, requires any logged-in user):
+     - **Input:** `{ label }` (nullable string, max length matching employee model). Ignore/reject protected fields (`name`, `email`, `role`, `status`, `org_id`, `manager_id`).
+     - **What to do:** Update only allowed self-service fields on the logged-in employee's row and commit. Refresh/delete session cache only if cached fields changed.
+     - **Output (`200 OK`):** `{ message, label }`.
+     - **Errors:** `401` not logged in; `400`/`422` invalid field value; `404` employee row missing.
+3. **Timesheets & Tasks:**
+   - **Tasks:** track time spent per employee per task, approver, and status.
+   - **Timesheets:** weekly hours (`Mon–Fri`) linked to tasks, submitted for manager/admin approval; wire the **Timesheets** and **Approvals** tabs.

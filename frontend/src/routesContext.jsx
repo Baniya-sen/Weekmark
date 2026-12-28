@@ -18,6 +18,9 @@ const DEFAULT_ROUTES = {
   api_me: "/account/me",
   api_list_employees: "/list-employees",
   api_invite_employee: "/employee/invite",
+  api_avatar_upload_url: "/account/avatar/upload-url",
+  api_avatar_confirm: "/account/avatar/confirm",
+  api_update_profile: "/account/profile",
 };
 
 const RoutesContext = createContext(DEFAULT_ROUTES);
