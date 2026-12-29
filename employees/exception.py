@@ -32,3 +32,7 @@ class AvatarTypeCheckFailed(Exception):
 
 class AvatarUploadingFailed(Exception):
     pass
+
+
+class AvatarVerificationFailed(Exception):
+    pass

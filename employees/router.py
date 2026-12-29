@@ -52,3 +52,23 @@ def get_signed_upload_avatar_url(
         raise HTTPException(status_code=400, detail=str(e))
     except exception.AvatarUploadingFailed as e:
         raise HTTPException(status_code=503, detail=str(e))
+
+
+@router.post(
+    routes.api_avatar_confirm,
+    response_model=schema.AvatarFromStorageResponse,
+    status_code=status.HTTP_200_OK,
+)
+def avatar_post_to_storage_confirm(
+    keys: schema.AvatarUploadConfirmKeys, user: Require_User, db: SessionDep
+):
+    try:
+        return service.confirm_avatar_upload_to_storage(db, keys, user)
+    except exception.AvatarVerificationFailed as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except exception.NotAuthorized as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except exception.EmpDoesNotExists as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except exception.AvatarUploadingFailed as e:
+        raise HTTPException(status_code=503, detail=str(e))

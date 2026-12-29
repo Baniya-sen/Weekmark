@@ -11,20 +11,21 @@ from config import AppLimits, get_configs
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
+    from mypy_boto3_s3.type_defs import ObjectIdentifierTypeDef
 
 logger = logging.getLogger(__name__)
 
 
 class ObjectStorage:
     def __init__(
-            self,
-            endpoint_url: str,
-            aws_access_key: str,
-            aws_secret_key: str,
-            region: str,
-            bucket: str,
-            put_url_valid_sec: int,
-            get_url_valid_sec: int
+        self,
+        endpoint_url: str,
+        aws_access_key: str,
+        aws_secret_key: str,
+        region: str,
+        bucket: str,
+        put_url_valid_sec: int,
+        get_url_valid_sec: int,
     ):
         self._client: S3Client = boto3.client(
             service_name="s3",
@@ -32,7 +33,7 @@ class ObjectStorage:
             aws_access_key_id=aws_access_key,
             aws_secret_access_key=aws_secret_key,
             region_name=region,
-            config=Config(signature_version="s3v4")
+            config=Config(signature_version="s3v4"),
         )
         self._bucket = bucket
         self._put_object_link_valid_sec = put_url_valid_sec
@@ -47,7 +48,7 @@ class ObjectStorage:
                     "Key": key,
                     "ContentType": ContentType,
                 },
-                ExpiresIn=self._put_object_link_valid_sec
+                ExpiresIn=self._put_object_link_valid_sec,
             )
         except (BotoCoreError, ClientError) as e:
             logger.warning("Presign PUT failed key - (%s): %s", key, e)
@@ -61,17 +62,29 @@ class ObjectStorage:
                     "Bucket": self._bucket,
                     "Key": key,
                 },
-                ExpiresIn=self._get_object_link_valid_sec
+                ExpiresIn=self._get_object_link_valid_sec,
             )
         except (BotoCoreError, ClientError) as e:
             logger.warning("Presign GET failed key - (%s): %s", key, e)
             return None
 
-    def delete_from_storage(self, old_key: str) -> None:
+    def delete_from_storage(self, *keys: str | None) -> None:
+        valid_keys: list[ObjectIdentifierTypeDef] = [
+            {"Key": key} for key in keys if key
+        ]
+        if not valid_keys:
+            return
+
         try:
-            self._client.delete_object(Bucket=self._bucket, Key=old_key)
+            self._client.delete_objects(
+                Bucket=self._bucket,
+                Delete={
+                    "Objects": valid_keys,
+                    "Quiet": True,
+                },
+            )
         except (BotoCoreError, ClientError) as e:
-            logger.warning("DELETE failed key - (%s): %s", old_key, e)
+            logger.warning("DELETE failed key - (%s): %s", keys, e)
 
     def verify_file_exists(self, key: str, max_bytes: int, expected_type: str) -> bool:
         try:

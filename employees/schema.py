@@ -44,5 +44,14 @@ class AvatarUploadUrlResponse(BaseModel):
     preview_upload_url: str
 
 
+class AvatarUploadConfirmKeys(BaseModel):
+    original_key: str
+    preview_key: str
+
+
+class AvatarFromStorageResponse(BaseModel):
+    avatar_url: str
+
+
 class MessageResponse(BaseModel):
     message: str = Field(default="", max_length=200)

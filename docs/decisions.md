@@ -156,7 +156,7 @@ Redis `INCR`+`EXPIRE` rate limits on `login` (`30/min` per IP, `5/5min` per lowe
     - Protected fields (`name`, `email`, `role`, `status`, `org_id`, `manager_id`) remain admin-only / immutable by the
       employee.
 
-## 2026-12-29 — Alembic migrations, avatar upload, and self-service profile
+## 2026-12-29 — Alembic migrations, `Require_User`, and avatar upload URL endpoint
 
 **Completed:**
 
@@ -164,23 +164,21 @@ Redis `INCR`+`EXPIRE` rate limits on `login` (`30/min` per IP, `5/5min` per lowe
   and `preview_avatar_key` columns to `employees` (`72b31835ff29`).
 - **`auth/dependencies.py`:** Added `check_user` and `Require_User` (any authenticated user → `401` if unauthenticated).
   `check_user_admin` builds on `Require_User`.
-- **Avatar upload & self-service profile (`employees/router.py`, `employees/service.py`, `employees/schema.py`,
-  `employees/exception.py`):**
-  - `POST routes.api_avatar_upload_url` (`"/account/avatar/upload-url"`, `Require_User`): validates `content_type`
-    against `AvatarTypes.ORIGINAL` and `preview_content_type` against `AvatarTypes.PREVIEW`, enforces
-    `AppLimits.avatar_max_bytes` (5 MB) and `AppLimits.preview_avatar_max_bytes` (200 KB), generates unique
-    `avatars/{org_id}/{emp_id}/{uuid}/` keys, and returns two presigned `PUT` URLs (`503` if presigning fails).
-  - `POST routes.api_avatar_confirm` (`"/account/avatar/confirm"`, `Require_User`): verifies prefix ownership (`403`)
-    and `..` rejection, validates both objects via `storage.verify_file_exists` (`400`), updates `avatar_key` and
-    `preview_avatar_key`, commits, best-effort deletes old keys when replaced, and returns `{ avatar_url }`
-    (fail-open presigned preview `GET` URL).
-  - `PATCH routes.api_update_profile` (`"/account/profile"`, `Require_User`): updates only `label` (blank/whitespace
-    normalized to `None`), ignoring protected fields, and returns `{ message, label }`.
-  - `GET /list-employees`: populates fail-open presigned preview `avatar_url` on `ResponseEmployee`.
+- **`POST routes.api_avatar_upload_url` (`"/account/avatar/upload-url"`, `Require_User`):** Implemented by user in
+  `employees/router.py`, `employees/service.py`, `employees/schema.py`, and `employees/exception.py` using `AvatarNS`,
+  `AvatarTypes`, and `AppLimits.preview_avatar_max_bytes`.
+- **`POST routes.api_avatar_confirm` (`"/account/avatar/confirm"`, `Require_User`):** Implemented by user — validates key
+  format/UUID match, `org_id`/`emp_id` ownership (`403`), MIME reverse-lookup + `storage.verify_file_exists` on both
+  objects (`400`), commits DB swap, then batch-deletes replaced old keys via `storage.delete_from_storage(*keys)`
+  (`delete_objects`), returning `{ avatar_url }`.
+- **Tests:** Updated `tests/test_storage_client.py` for batch `delete_objects` and added `tests/test_avatar_flow.py`
+  covering happy path and edge cases for `upload-url` and `confirm`.
 
 **Next To Do:**
 
-1. **Timesheets & Tasks:**
+1. **`PATCH routes.api_update_profile` (`"/account/profile"`, `Require_User`):** Self-service `label` update.
+2. **`GET /list-employees`:** Populate fail-open presigned preview `avatar_url` on `ResponseEmployee`.
+3. **Timesheets & Tasks:**
     - **Tasks:** track time spent per employee per task, approver, and status.
     - **Timesheets:** weekly hours (`Mon–Fri`) linked to tasks, submitted for manager/admin approval; wire the
       **Timesheets** and **Approvals** tabs.

@@ -20,11 +20,12 @@ class FakeS3Client:
             raise self.fail_with
         return f"https://storage.example/{Params['Bucket']}/{Params['Key']}?op={client_method}&exp={ExpiresIn}"
 
-    def delete_object(self, Bucket, Key):
-        self.calls.append(("delete", Bucket, Key))
+    def delete_objects(self, Bucket, Delete):
+        self.calls.append(("delete_objects", Bucket, Delete))
         if self.fail_with:
             raise self.fail_with
-        self.objects.pop(Key, None)
+        for obj in Delete["Objects"]:
+            self.objects.pop(obj["Key"], None)
 
     def head_object(self, Bucket, Key):
         self.calls.append(("head", Bucket, Key))
@@ -92,19 +93,40 @@ def test_get_from_storage_success_and_fail_open():
 
 
 def test_delete_from_storage_success_and_fail_open():
-    fake = FakeS3Client(objects={"avatars/1/2/old.webp": {"ContentLength": 100, "ContentType": "image/webp"}})
+    fake = FakeS3Client(
+        objects={
+            "avatars/1/2/old.webp": {"ContentLength": 100, "ContentType": "image/webp"},
+            "avatars/1/2/old_orig.png": {"ContentLength": 200, "ContentType": "image/png"},
+        }
+    )
     store = _make_storage(fake)
 
-    store.delete_from_storage("avatars/1/2/old.webp")
-    assert "avatars/1/2/old.webp" not in fake.objects
-    assert fake.calls[-1] == ("delete", "uploads", "avatars/1/2/old.webp")
+    # Empty / None keys should be a no-op (no S3 call)
+    store.delete_from_storage(None, None)
+    assert fake.calls == []
 
-    # Fail-open on ClientError / BotoCoreError (must not raise)
+    # Batch delete skips None and deletes valid keys
+    store.delete_from_storage("avatars/1/2/old.webp", None, "avatars/1/2/old_orig.png")
+    assert "avatars/1/2/old.webp" not in fake.objects
+    assert "avatars/1/2/old_orig.png" not in fake.objects
+    assert fake.calls[-1] == (
+        "delete_objects",
+        "uploads",
+        {
+            "Objects": [
+                {"Key": "avatars/1/2/old.webp"},
+                {"Key": "avatars/1/2/old_orig.png"},
+            ],
+            "Quiet": True,
+        },
+    )
+
+    # Fail-open on ClientError / BotoCoreError with multiple keys (must not raise)
     store._client = FakeS3Client(fail_with=_client_error("AccessDenied", "Denied"))
-    store.delete_from_storage("avatars/1/2/old.webp")
+    store.delete_from_storage("avatars/1/2/old.webp", "avatars/1/2/old_orig.png")
 
     store._client = FakeS3Client(fail_with=BotoCoreError())
-    store.delete_from_storage("avatars/1/2/old.webp")
+    store.delete_from_storage("avatars/1/2/old.webp", "avatars/1/2/old_orig.png")
 
 
 def test_verify_file_exists_valid_and_invalid_cases():

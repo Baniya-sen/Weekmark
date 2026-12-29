@@ -8,3 +8,4 @@ email-validator
 redis
 boto3
 alembic
+botocore

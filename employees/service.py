@@ -1,8 +1,9 @@
+import re
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from pwdlib import PasswordHash
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from auth import schema as auth_schema
@@ -154,6 +155,7 @@ def create_avatar_upload_urls(
     employee: auth_schema.SessionUser,
     avatar: schema.AddUpdateAvatarImagesRequest,
 ) -> schema.AvatarUploadUrlResponse:
+    """Directly upload images to object storage"""
     if not 0 < avatar.size_bytes <= AppLimits.avatar_max_bytes:
         raise exception.AvatarSizeNotInLimit("The image size should be in limits!")
     if not 0 < avatar.preview_size_bytes <= AppLimits.preview_avatar_max_bytes:
@@ -195,3 +197,99 @@ def create_avatar_upload_urls(
         preview_key=preview_key,
         preview_upload_url=url_pre,
     )
+
+
+def confirm_avatar_upload_to_storage(
+    db: Session, keys: schema.AvatarUploadConfirmKeys, user: auth_schema.SessionUser
+) -> schema.AvatarFromStorageResponse:
+    """Check if images saved to object storage are confirmed"""
+    parts_org = keys.original_key.split("/")
+    parts_pre = keys.preview_key.split("/")
+
+    if (
+        not len(parts_org) == len(parts_pre) == 5
+        or not re.fullmatch(r"[0-9a-f]{32}", parts_org[3])
+        or not parts_org[3] == parts_pre[3]
+        or not parts_org[0] == parts_pre[0] == AvatarNS.Prefix
+    ):
+        raise exception.AvatarUploadingFailed(
+            "Something went wrong while uploading, Retry after sometime!"
+        )
+
+    org_file_parts = parts_org[4].split(".")
+    pre_file_parts = parts_pre[4].split(".")
+    if len(org_file_parts) != 2 or len(pre_file_parts) != 2:
+        raise exception.AvatarUploadingFailed(
+            "Something went wrong while uploading, Retry after sometime!"
+        )
+
+    name_org, ext = org_file_parts
+    name_pre, pre_ext = pre_file_parts
+
+    org_mime_type = next(
+        (
+            mime
+            for mime, mapped_ext in AvatarTypes.ORIGINAL.items()
+            if mapped_ext == ext
+        ),
+        None,
+    )
+    pre_mime_type = next(
+        (
+            mime
+            for mime, mapped_ext in AvatarTypes.PREVIEW.items()
+            if mapped_ext == pre_ext
+        ),
+        None,
+    )
+
+    if (
+        name_org != AvatarNS.ORG
+        or not org_mime_type
+        or name_pre != AvatarNS.PRE
+        or not pre_mime_type
+    ):
+        raise exception.AvatarUploadingFailed(
+            "Something went wrong while uploading, Retry after sometime!"
+        )
+
+    if not parts_org[1] == parts_pre[1] == str(user.org_id) or not parts_org[
+        2
+    ] == parts_pre[2] == str(user.emp_id):
+        raise exception.NotAuthorized("Your are not authorized to perform this action!")
+
+    org_match = storage.verify_file_exists(
+        keys.original_key, AppLimits.avatar_max_bytes, org_mime_type
+    )
+    pre_match = storage.verify_file_exists(
+        keys.preview_key, AppLimits.preview_avatar_max_bytes, pre_mime_type
+    )
+    if not org_match or not pre_match:
+        raise exception.AvatarVerificationFailed(
+            "You avatar does not exists! Please upload again."
+        )
+
+    preview_avatar_url = storage.get_from_storage(keys.preview_key)
+    if preview_avatar_url is None:
+        raise exception.AvatarVerificationFailed(
+            "You avatar does not exists! Please upload again."
+        )
+
+    emp = db.scalars(
+        select(models.Employees).where(
+            models.Employees.emp_id == user.emp_id,
+            models.Employees.org_id == user.org_id,
+        )
+    ).one_or_none()
+    if emp is None:
+        raise exception.EmpDoesNotExists("No record found for you! Login again.")
+
+    old_org_key, emp.avatar_key = emp.avatar_key, keys.original_key
+    old_pre_key, emp.preview_avatar_key = emp.preview_avatar_key, keys.preview_key
+
+    db.commit()
+
+    if old_org_key != keys.original_key:
+        storage.delete_from_storage(old_org_key, old_pre_key)
+
+    return schema.AvatarFromStorageResponse(avatar_url=preview_avatar_url)
