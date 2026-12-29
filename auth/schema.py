@@ -31,5 +31,17 @@ class UserMeDetails(RegisteredEmail):
     role: str = Field(default="", max_length=200)
 
 
+class UserProfileDetails(UserMeDetails):
+    model_config = ConfigDict(from_attributes=True)
+
+    avatar_url: str | None = None
+    label: str | None = None
+    about: str | None = None
+    interests: str | None = None
+    marital_status: str | None = None
+    physically_handicapped: bool | None = None
+    nationality: str | None = None
+
+
 class MessageResponse(BaseModel):
     message: str = Field(default="", max_length=200)

@@ -16,6 +16,7 @@ const DEFAULT_ROUTES = {
   api_login: "/auth/login",
   api_logout: "/auth/logout",
   api_me: "/account/me",
+  api_user_profile: "/account/profile",
   api_list_employees: "/list-employees",
   api_invite_employee: "/employee/invite",
   api_avatar_upload_url: "/account/avatar/upload-url",

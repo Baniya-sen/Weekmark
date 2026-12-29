@@ -249,3 +249,69 @@ def test_update_profile_missing_employee_returns_404(client, db):
 
     res = client.patch(routes.api_update_profile, json={"label": "PM"})
     assert res.status_code == 404
+
+
+def test_get_user_profile_returns_details_avatar_and_handles_errors(
+    client, db, monkeypatch
+):
+    from tests.test_avatar_flow import FakeAvatarStorage
+
+    fake = FakeAvatarStorage()
+    monkeypatch.setattr("auth.service.storage", fake)
+
+    # Unauthenticated -> 401
+    assert client.get(routes.api_user_profile).status_code == 401
+
+    org, emp = _create_org_and_employee(
+        client, db, email="admin@getprof.com", name="GetProf Org"
+    )
+    assert (
+        client.post(
+            routes.api_login,
+            json={"email": emp.email, "password": "emppassword123"},
+        ).status_code
+        == 200
+    )
+
+    # No avatar yet -> avatar_url is None, profile fields are None
+    res_empty = client.get(routes.api_user_profile)
+    assert res_empty.status_code == 200, res_empty.text
+    assert res_empty.json() == {
+        "email": emp.email,
+        "name": "Regular Emp",
+        "role": "employee",
+        "avatar_url": None,
+        "label": None,
+        "about": None,
+        "interests": None,
+        "marital_status": None,
+        "physically_handicapped": None,
+        "nationality": None,
+    }
+
+    # Update profile fields and set preview_avatar_key
+    emp_row = db.get(Employees, emp.emp_id)
+    emp_row.preview_avatar_key = f"avatar/{org.org_id}/{emp.emp_id}/{'a' * 32}/preview.webp"
+    emp_row.label = "PM"
+    emp_row.about = "Loves clean APIs"
+    emp_row.physically_handicapped = False
+    db.commit()
+
+    res_full = client.get(routes.api_user_profile)
+    assert res_full.status_code == 200, res_full.text
+    body = res_full.json()
+    assert body["avatar_url"] == f"https://storage.example/get/{emp_row.preview_avatar_key}"
+    assert body["label"] == "PM"
+    assert body["about"] == "Loves clean APIs"
+    assert body["physically_handicapped"] is False
+
+    # Fail-open when presign GET fails
+    fake.fail_get = True
+    res_fail_open = client.get(routes.api_user_profile)
+    assert res_fail_open.status_code == 200
+    assert res_fail_open.json()["avatar_url"] is None
+
+    # Stale session for deleted employee -> 404
+    db.delete(emp_row)
+    db.commit()
+    assert client.get(routes.api_user_profile).status_code == 404

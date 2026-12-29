@@ -152,8 +152,17 @@ def logout(
 @router.get(
     routes.api_me, response_model=schema.UserMeDetails, status_code=status.HTTP_200_OK
 )
-def get_user_info(user: dependencies.Current_User_Optional):
-    if not user:
-        raise HTTPException(status_code=401, detail="Not authenticated")
-
+def get_user_info(user: dependencies.Require_User):
     return user
+
+
+@router.get(
+    routes.api_user_profile,
+    response_model=schema.UserProfileDetails,
+    status_code=status.HTTP_200_OK,
+)
+def get_user_profile(user: dependencies.Require_User, db: SessionDep):
+    try:
+        return service.get_user_profile(db, user)
+    except emp_exception.EmpDoesNotExists as e:
+        raise HTTPException(status_code=404, detail=str(e))

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { apiRequest } from "../api/client";
 import { useRoutes } from "../routesContext";
 import {
@@ -42,6 +43,7 @@ function EmpAvatar({ emp }) {
 
 export default function Dashboard({ me, onSignOut, busy, status }) {
   const routes = useRoutes();
+  const navigate = useNavigate();
   const isManager = me.role === "manager" || me.role === "admin";
   const isAdmin = me.role === "admin";
 
@@ -377,6 +379,11 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
                 type="button"
                 className={`dash-tab${tab === t.id ? " active" : ""}`}
                 onClick={() => {
+                  if (t.id === "profile") {
+                    setMenuOpen(false);
+                    navigate("/profile");
+                    return;
+                  }
                   setTab(t.id);
                   setNote("");
                   setEmpMsg(null);

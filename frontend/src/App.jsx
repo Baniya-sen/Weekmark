@@ -5,6 +5,7 @@ import SignInPage from "./pages/SignInPage";
 import EmployerSetupPage from "./pages/EmployerSetupPage";
 import FirstSignInPage from "./pages/FirstSignInPage";
 import SetPasswordPage from "./pages/SetPasswordPage";
+import ProfilePage from "./pages/ProfilePage";
 import NotFoundPage from "./pages/NotFoundPage";
 
 function AppRoutes() {
@@ -19,6 +20,7 @@ function AppRoutes() {
       <Route path={`${r.page_first_sign_in}/`} element={<FirstSignInPage />} />
       <Route path={r.page_set_password} element={<SetPasswordPage />} />
       <Route path={`${r.page_set_password}/`} element={<SetPasswordPage />} />
+      <Route path="/profile" element={<ProfilePage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );

@@ -16,6 +16,7 @@ from organizations import models as org_models
 from organizations import service as org_service
 from postgres import SessionLocal
 from redis_client import cache
+from storage_client import storage
 
 
 def does_user_exist(db: Session, email: str) -> bool:
@@ -27,13 +28,10 @@ def does_user_exist(db: Session, email: str) -> bool:
 def is_token_verified(db: Session, data: schema.CodeToken) -> models.TokenVerification:
     token_hash = token_service.get_token_hash(data.token)
     token_hash_row = db.scalars(
-        select(
-            models.TokenVerification
-        )
-        .where(
+        select(models.TokenVerification).where(
             models.TokenVerification.token_hash == token_hash,
             models.TokenVerification.used_at.is_(None),
-            models.TokenVerification.expires_at > datetime.now(UTC)
+            models.TokenVerification.expires_at > datetime.now(UTC),
         )
     ).one_or_none()
 
@@ -75,7 +73,9 @@ def request_code_to_verify(db: Session, admin_org_id, email: str) -> None:
     # If resend send by organization for employee
     if employee:
         if employee.org_id != admin_org_id:
-            raise exception.WrongEmployeeSelection("Employee is not part of this organization!")
+            raise exception.WrongEmployeeSelection(
+                "Employee is not part of this organization!"
+            )
         if employee.status == EmpStatus.active:
             raise exception.VerificationClosed("Email already verified!")
         if employee.status == EmpStatus.deleted:
@@ -87,10 +87,9 @@ def request_code_to_verify(db: Session, admin_org_id, email: str) -> None:
     # as to verify org, resend only be done manually by support team of "Weekmark"
     else:
         org = db.scalars(
-            select(org_models.Organizations)
-            .where(
+            select(org_models.Organizations).where(
                 org_models.Organizations.registered_email == email,
-                org_models.Organizations.verified.is_(False)
+                org_models.Organizations.verified.is_(False),
             )
         ).one_or_none()
 
@@ -105,7 +104,7 @@ def request_code_to_verify(db: Session, admin_org_id, email: str) -> None:
         key=f"{cachePrefix.cooldown}{cachePrefix.code}{kind}:{subject_id}",
         value={"sent": True},
         ttl=hold_resend,
-        nx=True
+        nx=True,
     ):
         raise exception.VerificationNotExpired(
             "Email already sent. Try again after some time."
@@ -116,7 +115,7 @@ def request_code_to_verify(db: Session, admin_org_id, email: str) -> None:
         .where(
             models.TokenVerification.purpose == kind,
             models.TokenVerification.subject_id == subject_id,
-            models.TokenVerification.created_at > now - timedelta(seconds=hold_resend)
+            models.TokenVerification.created_at > now - timedelta(seconds=hold_resend),
         )
         .limit(1)
     ).first()
@@ -142,9 +141,16 @@ def request_code_to_verify(db: Session, admin_org_id, email: str) -> None:
 def verify_user_login(db: Session, data: schema.LoginEmailPass, ip: str) -> str:
     try:
         ip_tries = cache.get_count(f"{cachePrefix.rl}{cachePrefix.ip}{ip}")
-        email_tries = cache.get_count(f"{cachePrefix.rl}{cachePrefix.email}{data.email.lower()}")
-        if ip_tries >= AppLimits.login_ip_max or email_tries >= AppLimits.login_email_max:
-            raise exception.TooManyLoginAttempts("Too many login attempts, try again later.")
+        email_tries = cache.get_count(
+            f"{cachePrefix.rl}{cachePrefix.email}{data.email.lower()}"
+        )
+        if (
+            ip_tries >= AppLimits.login_ip_max
+            or email_tries >= AppLimits.login_email_max
+        ):
+            raise exception.TooManyLoginAttempts(
+                "Too many login attempts, try again later."
+            )
 
         emp = emp_services.verify_user_login(db, data)
         raw_token = token_service.get_a_token()
@@ -156,7 +162,7 @@ def verify_user_login(db: Session, data: schema.LoginEmailPass, ip: str) -> str:
             email=emp.email,
             role=emp.role,
             token_hash=token_hash,
-            expires_at=datetime.now(UTC) + timedelta(seconds=AppLimits.session_sec)
+            expires_at=datetime.now(UTC) + timedelta(seconds=AppLimits.session_sec),
         )
         db.add(new_session)
         db.commit()
@@ -173,13 +179,16 @@ def verify_user_login(db: Session, data: schema.LoginEmailPass, ip: str) -> str:
             ttl=AppLimits.session_sec,
             set_key=f"{cachePrefix.u_prefix}{emp.emp_id}",
             set_value=token_hash,
-            delete_key=f"{cachePrefix.rl}{cachePrefix.email}{emp.email}"
+            delete_key=f"{cachePrefix.rl}{cachePrefix.email}{emp.email}",
         )
         return raw_token
 
     except emp_exception.EmpDoesNotExists:
         cache.increase(f"{cachePrefix.rl}{cachePrefix.ip}{ip}", AppLimits.login_ip_sec)
-        cache.increase(f"{cachePrefix.rl}{cachePrefix.email}{data.email.lower()}", AppLimits.login_email_sec)
+        cache.increase(
+            f"{cachePrefix.rl}{cachePrefix.email}{data.email.lower()}",
+            AppLimits.login_email_sec,
+        )
         raise exception.WrongEmailOrPass("Email or Pass is wrong!")
     except IntegrityError:
         db.rollback()
@@ -189,8 +198,7 @@ def verify_user_login(db: Session, data: schema.LoginEmailPass, ip: str) -> str:
 def get_user_session_from_db(db, token):
     token_hash = token_service.get_token_hash(token)
     saved_session = db.scalars(
-        select(models.UserSession)
-        .where(models.UserSession.token_hash == token_hash)
+        select(models.UserSession).where(models.UserSession.token_hash == token_hash)
     ).one_or_none()
     return saved_session
 
@@ -213,12 +221,14 @@ def user_logout(token: str | None):
             cache.delete_key_with_set_in_pipe(
                 key=f"{cachePrefix.s_prefix}{token_hash}",
                 set_key=f"{cachePrefix.u_prefix}{deleted_user_id}",
-                set_value=token_hash
+                set_value=token_hash,
             )
 
 
 def get_user_me_detail(token: str, db: Session) -> schema.SessionUser:
-    cache_hit = cache.get(f"{cachePrefix.s_prefix}{token_service.get_token_hash(token)}")
+    cache_hit = cache.get(
+        f"{cachePrefix.s_prefix}{token_service.get_token_hash(token)}"
+    )
     if cache_hit:
         return schema.SessionUser(**cache_hit)
 
@@ -243,7 +253,7 @@ def get_user_me_detail(token: str, db: Session) -> schema.SessionUser:
             },
             ttl=ttl,
             set_key=f"{cachePrefix.u_prefix}{employee.emp_id}",
-            set_value=saved_session.token_hash
+            set_value=saved_session.token_hash,
         )
 
         return schema.SessionUser(
@@ -251,9 +261,23 @@ def get_user_me_detail(token: str, db: Session) -> schema.SessionUser:
             org_id=employee.org_id,
             email=employee.email,
             name=employee.name,
-            role=employee.role
+            role=employee.role,
         )
     except emp_exception.EmpDoesNotExists:
         db.delete(saved_session)
         db.commit()
         raise exception.SessionTempered("This session is stale!")
+
+
+def get_user_profile(
+    db: Session, user: schema.SessionUser
+) -> schema.UserProfileDetails:
+    user_from_db = emp_services.get_user_by_id(db, user.emp_id)
+    user_model = schema.UserProfileDetails.model_validate(user_from_db)
+
+    if user_from_db.preview_avatar_key and user_model:
+        user_model.avatar_url = storage.get_from_storage(
+            user_from_db.preview_avatar_key
+        )
+
+    return user_model
