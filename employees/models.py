@@ -18,6 +18,8 @@ class Employees(Base):
     industry: Mapped[str | None] = mapped_column(String(100))
     role: Mapped[str] = mapped_column(String(100))
     label: Mapped[str | None] = mapped_column(String(100))
+    avatar_key: Mapped[str | None] = mapped_column(String(250))
+    preview_avatar_key: Mapped[str | None] = mapped_column(String(250))
     manager_id: Mapped[int | None] = mapped_column(ForeignKey("employees.emp_id"))
     status: Mapped[str] = mapped_column(String(50), default=EmpStatus.invited)
     invite_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
