@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -25,6 +26,9 @@ class AddInviteEmployee(BaseModel):
     email: EmailStr = Field(max_length=100)
     name: str = Field(min_length=1, max_length=100)
     role: Literal["employee", "manager", "admin"] = "employee"
+    phone_number: str = Field(min_length=12, max_length=20)
+    gender: Literal["Male", "Female", "Any Others"]
+    dob: date | None = None
     industry: str | None = Field(default=None, max_length=150)
     label: str | None = None
     manager_id: int | None = None
