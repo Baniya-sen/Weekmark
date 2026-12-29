@@ -1,5 +1,3 @@
-import { Link } from "react-router-dom";
-
 export default function Layout({ title, subtitle, links = [], children }) {
   return (
     <div className="shell">
@@ -41,9 +39,9 @@ export default function Layout({ title, subtitle, links = [], children }) {
           {links.length > 0 && (
             <nav>
               {links.map(([to, label]) => (
-                <Link key={to} to={to}>
+                <a key={to} href={to}>
                   {label}
-                </Link>
+                </a>
               ))}
             </nav>
           )}

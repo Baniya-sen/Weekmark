@@ -27,7 +27,7 @@ def first_sign_in_page():
 @router.post(
     routes.api_verify_code,
     response_model=schema.MessageResponse,
-    status_code=status.HTTP_200_OK
+    status_code=status.HTTP_200_OK,
 )
 def verify_code_from_user(data: schema.CodeToken, db: SessionDep):
     try:
@@ -38,7 +38,9 @@ def verify_code_from_user(data: schema.CodeToken, db: SessionDep):
 
 
 @router.get(routes.page_set_password, status_code=status.HTTP_200_OK)
-def set_password_page(token: str | None = None, code_sent: str | None = Cookie(default=None)):
+def set_password_page(
+    token: str | None = None, code_sent: str | None = Cookie(default=None)
+):
     if not token and not code_sent:
         return RedirectResponse(routes.page_first_sign_in, status_code=303)
     return FileResponse("frontend/dist/index.html")
@@ -66,12 +68,10 @@ def set_password(data: schema.SetPassword, db: SessionDep):
 @router.post(
     routes.api_request_code,
     response_model=schema.MessageResponse,
-    status_code=status.HTTP_200_OK
+    status_code=status.HTTP_200_OK,
 )
 def request_code_to_verify_user(
-        admin: dependencies.Require_Admin,
-        data: schema.RegisteredEmail,
-        db: SessionDep
+    admin: dependencies.Require_Admin, data: schema.RegisteredEmail, db: SessionDep
 ):
     try:
         service.request_code_to_verify(db, admin.org_id, data.email)
@@ -86,6 +86,13 @@ def request_code_to_verify_user(
         raise HTTPException(status_code=429, detail=str(e))
 
 
+@router.get(routes.page_signup)
+def signup_page(user: dependencies.Current_User_Optional):
+    if user:
+        return RedirectResponse(routes.page_home, status_code=303)
+    return FileResponse("frontend/dist/index.html")
+
+
 @router.get(routes.page_signin)
 def signin_page(user: dependencies.Current_User_Optional):
     if user:
@@ -96,9 +103,11 @@ def signin_page(user: dependencies.Current_User_Optional):
 @router.post(
     routes.api_login,
     response_model=schema.MessageResponse,
-    status_code=status.HTTP_200_OK
+    status_code=status.HTTP_200_OK,
 )
-def login(data: schema.LoginEmailPass, request: Request, response: Response, db: SessionDep):
+def login(
+    data: schema.LoginEmailPass, request: Request, response: Response, db: SessionDep
+):
     try:
         ip = request.client.host if request.client else "unknown"
         token = service.verify_user_login(db, data, ip)
@@ -108,7 +117,7 @@ def login(data: schema.LoginEmailPass, request: Request, response: Response, db:
             httponly=True,
             samesite="lax",
             secure=not get_configs().is_dev,
-            max_age=AppLimits.session_sec
+            max_age=AppLimits.session_sec,
         )
         return {"message": "Login successful"}
     except exception.WrongEmailOrPass as e:
@@ -122,12 +131,12 @@ def login(data: schema.LoginEmailPass, request: Request, response: Response, db:
 @router.post(
     routes.api_logout,
     response_model=schema.MessageResponse,
-    status_code=status.HTTP_200_OK
+    status_code=status.HTTP_200_OK,
 )
 def logout(
-        response: Response,
-        background_tasks: BackgroundTasks,
-        user_session: str | None = Cookie(default=None)
+    response: Response,
+    background_tasks: BackgroundTasks,
+    user_session: str | None = Cookie(default=None),
 ):
     if user_session is not None:
         background_tasks.add_task(service.user_logout, user_session)
@@ -135,15 +144,13 @@ def logout(
         key="user_session",
         httponly=True,
         samesite="lax",
-        secure=not get_configs().is_dev
+        secure=not get_configs().is_dev,
     )
     return {"message": "Logout successful"}
 
 
 @router.get(
-    routes.api_me,
-    response_model=schema.UserMeDetails,
-    status_code=status.HTTP_200_OK
+    routes.api_me, response_model=schema.UserMeDetails, status_code=status.HTTP_200_OK
 )
 def get_user_info(user: dependencies.Current_User_Optional):
     if not user:

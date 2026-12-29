@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import Layout from "../components/Layout";
 import Dashboard from "../components/Dashboard";
 import { apiRequest } from "../api/client";
@@ -70,12 +70,12 @@ export default function HomePage() {
       title="Timesheets"
       subtitle="Log your week and get it approved by your manager."
     >
-      <Link className="go" to={routes.page_signin}>
+      <a className="go" href={routes.page_signin}>
         Sign in
-      </Link>
-      <Link className="alt" to={routes.page_signup}>
+      </a>
+      <a className="alt" href={routes.page_signup}>
         Set up your company
-      </Link>
+      </a>
       <p className={`msg${status?.ok ? " ok" : ""}`} role="status" aria-live="polite">
         {status?.text || ""}
       </p>
