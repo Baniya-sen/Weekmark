@@ -9,6 +9,7 @@ __pycache__/
 venv/
 .pytest_cache/
 test_*.db
+logs/
 
 # Node / Vite
 node_modules/

@@ -8,15 +8,21 @@ from auth.dependencies import Current_User_Optional
 from auth.router import router as auth_router
 from config import get_configs
 from employees.router import router as emp_router
+from logging_config import setup_logging
+from metrics import metrics_middleware
+from metrics import router as metrics_router
 from organizations.router import router as org_router
 
+setup_logging()
 configs = get_configs()
 routes = configs.routes
 
 app = FastAPI(title="Weekmark")
+app.middleware("http")(metrics_middleware)
 app.include_router(auth_router)
 app.include_router(org_router)
 app.include_router(emp_router)
+app.include_router(metrics_router)
 app.mount("/assets", StaticFiles(directory="frontend/dist/assets"), name="assets")
 
 
