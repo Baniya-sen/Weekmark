@@ -216,7 +216,7 @@ Redis `INCR`+`EXPIRE` rate limits on `login` (`30/min` per IP, `5/5min` per lowe
 0. **Storing user details such as image, data and provide data in cookies so they fetch faster like other websites**
 
 1. Clinking SAVE PROFILE WHEN NOTHING ADDED AND A DEFAULT, makes circle maybe querying but do nothing. check frontend
-   validation.
+   validation. (B). Clicking back to dashboard shows timesheets loading. Why?
 
 2. **Timesheets & Tasks:**
     - **Tasks:** track time spent per employee per task, approver, and status.
