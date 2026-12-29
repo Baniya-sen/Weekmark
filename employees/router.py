@@ -72,3 +72,19 @@ def avatar_post_to_storage_confirm(
         raise HTTPException(status_code=404, detail=str(e))
     except exception.AvatarUploadingFailed as e:
         raise HTTPException(status_code=503, detail=str(e))
+
+
+@router.patch(
+    routes.api_update_profile,
+    response_model=schema.UpdateUserProfile,
+    status_code=status.HTTP_200_OK,
+)
+def update_user_profile(
+    user: Require_User, profile_data: schema.UpdateUserProfile, db: SessionDep
+):
+    try:
+        return service.update_user_profile(db, profile_data, user)
+    except exception.NoDataProvided as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except exception.EmpDoesNotExists as e:
+        raise HTTPException(status_code=404, detail=str(e))

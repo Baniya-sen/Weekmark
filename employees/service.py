@@ -296,3 +296,27 @@ def confirm_avatar_upload_to_storage(
         storage.delete_from_storage(old_org_key, old_pre_key)
 
     return schema.AvatarFromStorageResponse(avatar_url=preview_avatar_url)
+
+
+def update_user_profile(
+    db: Session, profile_data: schema.UpdateUserProfile, user: auth_schema.SessionUser
+) -> schema.UpdateUserProfile:
+    user_data = profile_data.model_dump(exclude_unset=True)
+    if not user_data:
+        raise exception.NoDataProvided("No fields provided to update.")
+
+    emp = db.scalars(
+        select(models.Employees).where(
+            models.Employees.emp_id == user.emp_id,
+            models.Employees.org_id == user.org_id,
+        )
+    ).one_or_none()
+    if emp is None:
+        raise exception.EmpDoesNotExists("No record found for you! Login again.")
+
+    for field, value in user_data.items():
+        setattr(emp, field, value)
+
+    db.commit()
+
+    return schema.UpdateUserProfile.model_validate(emp)

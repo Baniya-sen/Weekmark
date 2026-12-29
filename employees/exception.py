@@ -36,3 +36,7 @@ class AvatarUploadingFailed(Exception):
 
 class AvatarVerificationFailed(Exception):
     pass
+
+
+class NoDataProvided(Exception):
+    pass

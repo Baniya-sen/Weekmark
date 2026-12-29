@@ -57,5 +57,16 @@ class AvatarFromStorageResponse(BaseModel):
     avatar_url: str
 
 
+class UpdateUserProfile(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    label: str | None = Field(default=None, max_length=100)
+    about: str | None = Field(default=None, max_length=1000)
+    interests: str | None = Field(default=None, max_length=500)
+    marital_status: str | None = Field(default=None, max_length=30)
+    physically_handicapped: bool | None = None
+    nationality: str | None = Field(default=None, max_length=100)
+
+
 class MessageResponse(BaseModel):
     message: str = Field(default="", max_length=200)

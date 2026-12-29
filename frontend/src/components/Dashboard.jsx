@@ -83,7 +83,19 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
 
   // Profile self-service state (all users)
   const [profileAvatarUrl, setProfileAvatarUrl] = useState(me.avatar_url || "");
-  const [profileLabel, setProfileLabel] = useState(me.label || "");
+  const [profileForm, setProfileForm] = useState({
+    label: me.label || "",
+    about: me.about || "",
+    interests: me.interests || "",
+    marital_status: me.marital_status || "",
+    physically_handicapped:
+      me.physically_handicapped === true
+        ? "yes"
+        : me.physically_handicapped === false
+        ? "no"
+        : "",
+    nationality: me.nationality || "",
+  });
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileMsg, setProfileMsg] = useState(null);
@@ -278,11 +290,38 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
     setProfileBusy(true);
     setProfileMsg(null);
     try {
+      const payload = {
+        label: profileForm.label.trim() || null,
+        about: profileForm.about.trim() || null,
+        interests: profileForm.interests.trim() || null,
+        marital_status: profileForm.marital_status.trim() || null,
+        physically_handicapped:
+          profileForm.physically_handicapped === "yes"
+            ? true
+            : profileForm.physically_handicapped === "no"
+            ? false
+            : null,
+        nationality: profileForm.nationality.trim() || null,
+      };
       const res = await apiRequest(routes.api_update_profile, {
         method: "PATCH",
-        body: { label: profileLabel.trim() || null },
+        body: payload,
       });
-      if (res && "label" in res) setProfileLabel(res.label || "");
+      if (res) {
+        setProfileForm({
+          label: res.label ?? "",
+          about: res.about ?? "",
+          interests: res.interests ?? "",
+          marital_status: res.marital_status ?? "",
+          physically_handicapped:
+            res.physically_handicapped === true
+              ? "yes"
+              : res.physically_handicapped === false
+              ? "no"
+              : "",
+          nationality: res.nationality ?? "",
+        });
+      }
       setProfileMsg({ text: res?.message || "Profile updated.", ok: true });
     } catch (err) {
       setProfileMsg({ text: err.message || "Could not update profile.", ok: false });
@@ -712,7 +751,7 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
             <div className="dash-head">
               <div>
                 <h1>Profile</h1>
-                <p className="sub">Update your photo and personal label.</p>
+                <p className="sub">Update your photo and personal details.</p>
               </div>
             </div>
 
@@ -776,16 +815,90 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
                   Label <small>(optional, e.g. PM, RM)</small>
                   <input
                     id="prof-label"
-                    value={profileLabel}
-                    onChange={(e) => setProfileLabel(e.target.value)}
+                    value={profileForm.label}
+                    onChange={(e) =>
+                      setProfileForm((f) => ({ ...f, label: e.target.value }))
+                    }
                     maxLength={100}
                     placeholder="PM"
+                  />
+                </label>
+
+                <label htmlFor="prof-marital">
+                  Marital status <small>(optional)</small>
+                  <input
+                    id="prof-marital"
+                    value={profileForm.marital_status}
+                    onChange={(e) =>
+                      setProfileForm((f) => ({ ...f, marital_status: e.target.value }))
+                    }
+                    maxLength={30}
+                    placeholder="Single"
+                  />
+                </label>
+
+                <label htmlFor="prof-handicapped">
+                  Physically handicapped <small>(optional)</small>
+                  <select
+                    id="prof-handicapped"
+                    value={profileForm.physically_handicapped}
+                    onChange={(e) =>
+                      setProfileForm((f) => ({
+                        ...f,
+                        physically_handicapped: e.target.value,
+                      }))
+                    }
+                  >
+                    <option value="">Not specified</option>
+                    <option value="no">No</option>
+                    <option value="yes">Yes</option>
+                  </select>
+                </label>
+
+                <label htmlFor="prof-nationality">
+                  Nationality <small>(optional)</small>
+                  <input
+                    id="prof-nationality"
+                    value={profileForm.nationality}
+                    onChange={(e) =>
+                      setProfileForm((f) => ({ ...f, nationality: e.target.value }))
+                    }
+                    maxLength={100}
+                    placeholder="Indian"
+                  />
+                </label>
+
+                <label htmlFor="prof-interests">
+                  Interests &amp; hobbies <small>(optional)</small>
+                  <input
+                    id="prof-interests"
+                    value={profileForm.interests}
+                    onChange={(e) =>
+                      setProfileForm((f) => ({ ...f, interests: e.target.value }))
+                    }
+                    maxLength={500}
+                    placeholder="Reading, hiking"
+                  />
+                </label>
+
+                <label htmlFor="prof-about" style={{ gridColumn: "1 / -1" }}>
+                  About <small>(optional)</small>
+                  <input
+                    id="prof-about"
+                    value={profileForm.about}
+                    onChange={(e) =>
+                      setProfileForm((f) => ({ ...f, about: e.target.value }))
+                    }
+                    maxLength={1000}
+                    placeholder="Short bio about yourself"
                   />
                 </label>
               </div>
 
               <div className="dash-actions">
-                <span className="card-sub">Name, email, and role can only be changed by an admin.</span>
+                <span className="card-sub">
+                  Name, email, role, phone, gender, and DOB can only be changed by an admin.
+                </span>
                 <button className="go" type="submit" disabled={profileBusy}>
                   {profileBusy ? "Saving…" : "Save profile"}
                 </button>

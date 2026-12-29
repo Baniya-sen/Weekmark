@@ -34,6 +34,14 @@ Person and employee are the same row.
 | `label` | varchar(100) | optional label (e.g. `PM`, `RM`) |
 | `avatar_key` | varchar(250) | optional S3 key for full original avatar |
 | `preview_avatar_key` | varchar(250) | optional S3 key for 256×256 WebP preview avatar |
+| `phone_number` | varchar(20) | optional in DB, required on `POST /employee/invite` (`min_length=12`) |
+| `gender` | varchar(30) | optional in DB, required on invite (`"Male"`, `"Female"`, `"Any Others"`) |
+| `dob` | date | optional date of birth (ISO `YYYY-MM-DD`) |
+| `about` | text | optional self-service field |
+| `interests` | varchar(500) | optional self-service interests & hobbies |
+| `marital_status` | varchar(30) | optional self-service field |
+| `physically_handicapped` | boolean | optional self-service field |
+| `nationality` | varchar(100) | optional self-service field |
 | `manager_id` | int | optional, self-referencing foreign key to `employees.emp_id` |
 | `status` | varchar(50) | e.g. `invited`, `active`, `deleted` |
 | `invite_expires_at` | timestamptz | optional |

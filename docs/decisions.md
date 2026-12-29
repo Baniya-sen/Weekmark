@@ -171,14 +171,31 @@ Redis `INCR`+`EXPIRE` rate limits on `login` (`30/min` per IP, `5/5min` per lowe
   format/UUID match, `org_id`/`emp_id` ownership (`403`), MIME reverse-lookup + `storage.verify_file_exists` on both
   objects (`400`), commits DB swap, then batch-deletes replaced old keys via `storage.delete_from_storage(*keys)`
   (`delete_objects`), returning `{ avatar_url }`.
-- **Tests:** Updated `tests/test_storage_client.py` for batch `delete_objects` and added `tests/test_avatar_flow.py`
-  covering happy path and edge cases for `upload-url` and `confirm`.
+- **`PATCH routes.api_update_profile` (`"/account/profile"`, `Require_User`):** Implemented by user — partial update via
+  `model_dump(exclude_unset=True)` (`400` on empty `{}`, `404` if employee missing), returning updated `UpdateUserProfile`.
+  Frontend **Profile** tab in `Dashboard.jsx` updated for all 6 self-service fields and rebuilt.
+- **Tests:** Updated `tests/test_storage_client.py` for batch `delete_objects`, added `tests/test_avatar_flow.py`
+  covering happy path and edge cases for `upload-url` and `confirm`, updated `tests/test_employees.py` for required
+  `phone_number` / `gender` and optional `dob` on invite, and added `tests/test_profile.py` covering partial `PATCH`,
+  explicit `null`, empty `{}` `400`, protected fields, `max_length`/type `422`, `405`, and stale session `404`.
+- **Employee profile schema (`employees/models.py`, `employees/schema.py`, `employees/service.py`, `Dashboard.jsx`):**
+  Added 8 nullable columns to `Employees` (`phone_number`, `gender`, `dob`, `about`, `interests`, `marital_status`,
+  `physically_handicapped`, `nationality`). `POST /employee/invite` accepts required `phone_number` (min `12`) and
+  `gender` (`Literal["Male", "Female", "Any Others"]`), plus optional `dob`.
+- **Admin vs. self-service field ownership:**
+  - `PATCH /account/profile` (`Require_User`) updates only self-service fields (`label`, `about`, `interests`,
+    `marital_status`, `physically_handicapped`, `nationality`).
+  - Admin-managed fields (`name`, `role`, `phone_number`, `gender`, `dob`, `manager_id`, etc.) are editable via a
+    future org-scoped admin endpoint (e.g. `PATCH /employee/{emp_id}`, `Require_Admin`), including by an admin for
+    their own employee row.
 
 **Next To Do:**
 
-1. **`PATCH routes.api_update_profile` (`"/account/profile"`, `Require_User`):** Self-service `label` update.
+1. **Alembic migration:** Autogenerate and run `alembic upgrade head` for the 8 new `Employees` columns.
 2. **`GET /list-employees`:** Populate fail-open presigned preview `avatar_url` on `ResponseEmployee`.
-3. **Timesheets & Tasks:**
+3. **Admin employee edit endpoint (`Require_Admin`):** Update admin-managed fields for any employee in the same org
+   (including the admin themselves).
+4. **Timesheets & Tasks:**
     - **Tasks:** track time spent per employee per task, approver, and status.
     - **Timesheets:** weekly hours (`Mon–Fri`) linked to tasks, submitted for manager/admin approval; wire the
       **Timesheets** and **Approvals** tabs.
