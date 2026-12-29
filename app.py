@@ -9,9 +9,6 @@ from auth.router import router as auth_router
 from config import get_configs
 from employees.router import router as emp_router
 from organizations.router import router as org_router
-from postgres import create_all_tables
-
-create_all_tables()
 
 configs = get_configs()
 routes = configs.routes
@@ -30,7 +27,9 @@ logger = logging.getLogger(__name__)
 def not_found_handler(request: Request, exc):
     if "text/html" in request.headers.get("accept", ""):
         return FileResponse("frontend/dist/index.html", status_code=404)
-    return JSONResponse(status_code=404, content={"detail": getattr(exc, "detail", "Not Found")})
+    return JSONResponse(
+        status_code=404, content={"detail": getattr(exc, "detail", "Not Found")}
+    )
 
 
 @app.exception_handler(Exception)
