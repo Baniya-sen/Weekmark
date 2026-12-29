@@ -1,5 +1,8 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { apiRequest } from "./api/client";
+import { readCache, writeCache } from "./utils/cache";
+
+const ROUTES_KEY = "wm_routes";
 
 const DEFAULT_ROUTES = {
   page_home: "/",
@@ -28,23 +31,29 @@ const DEFAULT_ROUTES = {
 const RoutesContext = createContext(DEFAULT_ROUTES);
 
 export function RoutesProvider({ children }) {
-  const [routes, setRoutes] = useState(null);
+  const [routes, setRoutes] = useState(() => {
+    const cached = readCache(ROUTES_KEY);
+    return cached ? { ...DEFAULT_ROUTES, ...cached } : DEFAULT_ROUTES;
+  });
 
   useEffect(() => {
     let active = true;
     apiRequest("/app-config")
       .then((data) => {
-        if (active) setRoutes({ ...DEFAULT_ROUTES, ...data });
+        if (!active || !data) return;
+        const merged = { ...DEFAULT_ROUTES, ...data };
+        writeCache(ROUTES_KEY, merged);
+        setRoutes((prev) =>
+          JSON.stringify(prev) === JSON.stringify(merged) ? prev : merged
+        );
       })
       .catch(() => {
-        if (active) setRoutes(DEFAULT_ROUTES);
+        // Keep cached/default routes silently on failure
       });
     return () => {
       active = false;
     };
   }, []);
-
-  if (!routes) return null;
 
   return <RoutesContext.Provider value={routes}>{children}</RoutesContext.Provider>;
 }

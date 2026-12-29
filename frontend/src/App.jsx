@@ -1,5 +1,6 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { RoutesProvider, useRoutes } from "./routesContext";
+import { AuthProvider } from "./authContext";
 import HomePage from "./pages/HomePage";
 import SignInPage from "./pages/SignInPage";
 import EmployerSetupPage from "./pages/EmployerSetupPage";
@@ -29,9 +30,11 @@ function AppRoutes() {
 export default function App() {
   return (
     <RoutesProvider>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
+      <AuthProvider>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </AuthProvider>
     </RoutesProvider>
   );
 }

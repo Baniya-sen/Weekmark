@@ -4,40 +4,30 @@ import Layout from "../components/Layout";
 import Dashboard from "../components/Dashboard";
 import { apiRequest } from "../api/client";
 import { useRoutes } from "../routesContext";
+import { useAuth } from "../authContext";
 
 export default function HomePage() {
   const routes = useRoutes();
+  const { me, checking, clearAuth, refreshMe } = useAuth();
   const location = useLocation();
-  const [me, setMe] = useState(null);
-  const [checking, setChecking] = useState(true);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(() =>
     location.state?.flash ? { text: location.state.flash, ok: true } : null
   );
 
   useEffect(() => {
-    let active = true;
-    apiRequest(routes.api_me)
-      .then((data) => {
-        if (active) setMe(data);
-      })
-      .catch(() => {
-        if (active) setMe(null);
-      })
-      .finally(() => {
-        if (active) setChecking(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    // If user just signed in or set password via SPA navigation, refresh session once if missing.
+    if (!me && !checking && location.state?.flash) {
+      refreshMe();
+    }
+  }, [me, checking, location.state, refreshMe]);
 
   async function handleSignOut() {
     setBusy(true);
     setStatus(null);
     try {
       await apiRequest(routes.api_logout, { method: "POST" });
-      setMe(null);
+      clearAuth();
       setStatus({ text: "You’re signed out.", ok: true });
     } catch (err) {
       setStatus({ text: err.message || "Couldn’t sign you out. Try again.", ok: false });

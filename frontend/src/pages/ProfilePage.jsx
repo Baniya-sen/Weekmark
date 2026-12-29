@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiRequest } from "../api/client";
 import { useRoutes } from "../routesContext";
+import { useAuth } from "../authContext";
 import {
   ALLOWED_AVATAR_TYPES,
   MAX_AVATAR_BYTES,
@@ -54,29 +55,69 @@ function formFromProfile(data) {
   };
 }
 
+function toApiPayload(f) {
+  return {
+    label: f.label.trim() || null,
+    about: f.about.trim() || null,
+    interests: f.interests.trim() || null,
+    marital_status: f.marital_status.trim() || null,
+    physically_handicapped:
+      f.physically_handicapped === "yes"
+        ? true
+        : f.physically_handicapped === "no"
+        ? false
+        : null,
+    nationality: f.nationality.trim() || null,
+  };
+}
+
+function diffPayload(current, baseline) {
+  const cur = toApiPayload(current);
+  const base = toApiPayload(baseline);
+  const changed = {};
+  for (const key of Object.keys(cur)) {
+    if (cur[key] !== base[key]) changed[key] = cur[key];
+  }
+  return changed;
+}
+
 export default function ProfilePage() {
   const routes = useRoutes();
   const navigate = useNavigate();
+  const { profile, loadProfile, updateProfileCache, clearAuth } = useAuth();
 
-  const [profile, setProfile] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!profile);
   const [menuOpen, setMenuOpen] = useState(false);
   const [signOutBusy, setSignOutBusy] = useState(false);
 
-  const [avatarUrl, setAvatarUrl] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState(profile?.avatar_url || "");
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileMsg, setProfileMsg] = useState(null);
-  const [form, setForm] = useState(formFromProfile({}));
+  const [initialForm, setInitialForm] = useState(() => formFromProfile(profile || {}));
+  const [form, setForm] = useState(() => formFromProfile(profile || {}));
+
+  const changedPayload = diffPayload(form, initialForm);
+  const isDirty = Object.keys(changedPayload).length > 0;
 
   useEffect(() => {
     let active = true;
-    apiRequest(routes.api_user_profile || routes.api_update_profile)
+    if (profile) {
+      const next = formFromProfile(profile);
+      setInitialForm(next);
+      setForm(next);
+      setAvatarUrl(profile.avatar_url || "");
+      setLoading(false);
+      return;
+    }
+
+    loadProfile()
       .then((data) => {
-        if (!active) return;
-        setProfile(data);
+        if (!active || !data) return;
+        const next = formFromProfile(data);
+        setInitialForm(next);
+        setForm(next);
         setAvatarUrl(data.avatar_url || "");
-        setForm(formFromProfile(data));
       })
       .catch((err) => {
         if (!active) return;
@@ -92,12 +133,13 @@ export default function ProfilePage() {
     return () => {
       active = false;
     };
-  }, [routes.api_user_profile, routes.api_update_profile, routes.page_signin]);
+  }, [profile, loadProfile, routes.page_signin]);
 
   async function handleSignOut() {
     setSignOutBusy(true);
     try {
       await apiRequest(routes.api_logout, { method: "POST" });
+      clearAuth();
       window.location.href = routes.page_signin;
     } catch (err) {
       setProfileMsg({ text: err.message || "Couldn’t sign you out.", ok: false });
@@ -159,7 +201,10 @@ export default function ProfilePage() {
         },
       });
 
-      if (confirmed?.avatar_url) setAvatarUrl(confirmed.avatar_url);
+      if (confirmed?.avatar_url) {
+        setAvatarUrl(confirmed.avatar_url);
+        updateProfileCache({ avatar_url: confirmed.avatar_url });
+      }
       setProfileMsg({ text: "Profile photo updated.", ok: true });
     } catch (err) {
       setProfileMsg({ text: err.message || "Could not update photo.", ok: false });
@@ -170,29 +215,30 @@ export default function ProfilePage() {
 
   async function handleProfileSave(e) {
     e.preventDefault();
+    if (!isDirty) {
+      setProfileMsg({ text: "No changes to save.", ok: true });
+      return;
+    }
     setProfileBusy(true);
     setProfileMsg(null);
     try {
-      const payload = {
-        label: form.label.trim() || null,
-        about: form.about.trim() || null,
-        interests: form.interests.trim() || null,
-        marital_status: form.marital_status.trim() || null,
-        physically_handicapped:
-          form.physically_handicapped === "yes"
-            ? true
-            : form.physically_handicapped === "no"
-            ? false
-            : null,
-        nationality: form.nationality.trim() || null,
-      };
       const res = await apiRequest(routes.api_update_profile, {
         method: "PATCH",
-        body: payload,
+        body: changedPayload,
       });
-      if (res) setForm(formFromProfile(res));
+      if (res) {
+        const next = formFromProfile(res);
+        setInitialForm(next);
+        setForm(next);
+        updateProfileCache(res);
+      }
       setProfileMsg({ text: res?.message || "Profile updated.", ok: true });
     } catch (err) {
+      if (err.status === 401) {
+        clearAuth();
+        window.location.href = routes.page_signin;
+        return;
+      }
       setProfileMsg({ text: err.message || "Could not update profile.", ok: false });
     } finally {
       setProfileBusy(false);
@@ -419,7 +465,7 @@ export default function ProfilePage() {
                 <span className="card-sub">
                   Name, email, role, phone, gender, and DOB can only be changed by an admin.
                 </span>
-                <button className="go" type="submit" disabled={profileBusy}>
+                <button className="go" type="submit" disabled={profileBusy || !isDirty}>
                   {profileBusy ? "Saving…" : "Save profile"}
                 </button>
               </div>

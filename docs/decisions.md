@@ -211,14 +211,12 @@ Redis `INCR`+`EXPIRE` rate limits on `login` (`30/min` per IP, `5/5min` per lowe
   `gender`, `dob`, `industry` on `ResponseEmployee`, wires inline **Edit** form in `Dashboard.jsx`, and adds
   `tests/test_admin_update_employee.py`.
 
+- **Shared client auth/profile cache (`frontend/src/authContext.jsx`, `App.jsx`, `HomePage.jsx`, `ProfilePage.jsx`):**
+  Lifted `me` and `profile` into an in-memory `AuthProvider` above `<Routes>` (keeps `HttpOnly` `user_session` cookie opaque and small). Returning from `/profile` to `/` no longer flashes "Checking your session…", self-service edits/avatar uploads update the cache immediately, and `401`/sign-out clears it. `ProfilePage.jsx` now diffs against `initialForm`, sends only changed fields in `PATCH /account/profile`, and disables Save when nothing changed.
+
 **Next To Do:**
 
-0. **Storing user details such as image, data and provide data in cookies so they fetch faster like other websites**
-
-1. Clinking SAVE PROFILE WHEN NOTHING ADDED AND A DEFAULT, makes circle maybe querying but do nothing. check frontend
-   validation. (B). Clicking back to dashboard shows timesheets loading. Why?
-
-2. **Timesheets & Tasks:**
+1. **Timesheets & Tasks:**
     - **Tasks:** track time spent per employee per task, approver, and status.
     - **Timesheets:** weekly hours (`Mon–Fri`) linked to tasks, submitted for manager/admin approval; wire the
       **Timesheets** and **Approvals** tabs.

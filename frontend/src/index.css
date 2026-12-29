@@ -411,6 +411,8 @@ a.alt:hover {
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 20px;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .card-label {
@@ -424,12 +426,16 @@ a.alt:hover {
   font-size: 1.9rem;
   font-weight: 800;
   color: var(--ink);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .card-sub {
   font-size: 0.85rem;
   color: var(--muted);
   margin-top: 4px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .week-table {

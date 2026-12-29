@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiRequest } from "../api/client";
 import { useRoutes } from "../routesContext";
+import { CACHE_KEYS, readCache, writeCache } from "../utils/cache";
 import {
   ALLOWED_AVATAR_TYPES,
   MAX_AVATAR_BYTES,
@@ -60,9 +61,12 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
   const [hours, setHours] = useState({ Mon: "8", Tue: "8", Wed: "8", Thu: "8", Fri: "8" });
   const [note, setNote] = useState("");
 
-  // Employees state (admin only)
-  const [employees, setEmployees] = useState([]);
-  const [employeesLoaded, setEmployeesLoaded] = useState(false);
+  // Employees state (admin only) — initialized from localStorage for instant render
+  const [employees, setEmployees] = useState(() => readCache(CACHE_KEYS.employees) || []);
+  const [employeesLoaded, setEmployeesLoaded] = useState(
+    () => Array.isArray(readCache(CACHE_KEYS.employees))
+  );
+  const [employeesFetched, setEmployeesFetched] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
   const [empMsg, setEmpMsg] = useState(null);
   const [inviteBusy, setInviteBusy] = useState(false);
@@ -89,9 +93,10 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
     label: "",
   });
 
-  // Organization state (admin only)
-  const [org, setOrg] = useState(null);
-  const [orgLoaded, setOrgLoaded] = useState(false);
+  // Organization state (admin only) — initialized from localStorage for instant render
+  const [org, setOrg] = useState(() => readCache(CACHE_KEYS.org));
+  const [orgLoaded, setOrgLoaded] = useState(() => readCache(CACHE_KEYS.org) !== null);
+  const [orgFetched, setOrgFetched] = useState(false);
   const [orgErr, setOrgErr] = useState("");
 
   // Profile self-service state (all users)
@@ -113,41 +118,62 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileMsg, setProfileMsg] = useState(null);
 
+  // Keep localStorage cache synced when employees or org update
   useEffect(() => {
-    if (!isAdmin || tab !== "employees" || employeesLoaded) return;
+    if (isAdmin && employeesLoaded) writeCache(CACHE_KEYS.employees, employees);
+  }, [isAdmin, employeesLoaded, employees]);
+
+  useEffect(() => {
+    if (isAdmin && org) writeCache(CACHE_KEYS.org, org);
+  }, [isAdmin, org]);
+
+  useEffect(() => {
+    if (!isAdmin || tab !== "employees" || employeesFetched) return;
     let active = true;
     apiRequest(routes.api_list_employees)
       .then((list) => {
-        if (active && Array.isArray(list)) setEmployees(list);
+        if (active && Array.isArray(list)) {
+          setEmployees(list);
+          writeCache(CACHE_KEYS.employees, list);
+        }
       })
       .catch((err) => {
         if (active) setEmpMsg({ text: err.message, ok: false });
       })
       .finally(() => {
-        if (active) setEmployeesLoaded(true);
+        if (active) {
+          setEmployeesLoaded(true);
+          setEmployeesFetched(true);
+        }
       });
     return () => {
       active = false;
     };
-  }, [isAdmin, tab, employeesLoaded, routes.api_list_employees]);
+  }, [isAdmin, tab, employeesFetched, routes.api_list_employees]);
 
   useEffect(() => {
-    if (!isAdmin || tab !== "organization" || orgLoaded) return;
+    if (!isAdmin || tab !== "organization" || orgFetched) return;
     let active = true;
     apiRequest(routes.api_get_org)
       .then((data) => {
-        if (active && data) setOrg(data);
+        if (active && data) {
+          setOrg(data);
+          writeCache(CACHE_KEYS.org, data);
+        }
       })
       .catch((err) => {
         if (active) setOrgErr(err.message);
       })
       .finally(() => {
-        if (active) setOrgLoaded(true);
+        if (active) {
+          setOrgLoaded(true);
+          setOrgFetched(true);
+        }
       });
     return () => {
       active = false;
     };
-  }, [isAdmin, tab, orgLoaded, routes.api_get_org]);
+  }, [isAdmin, tab, orgFetched, routes.api_get_org]);
 
   const totalHours = DAYS.reduce((sum, d) => {
     const val = parseFloat(hours[d]);
