@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, func
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from config import EmpStatus
@@ -20,6 +20,14 @@ class Employees(Base):
     label: Mapped[str | None] = mapped_column(String(100))
     avatar_key: Mapped[str | None] = mapped_column(String(250))
     preview_avatar_key: Mapped[str | None] = mapped_column(String(250))
+    phone_number: Mapped[str | None] = mapped_column(String(20))
+    gender: Mapped[str | None] = mapped_column(String(30))
+    dob: Mapped[date | None] = mapped_column(Date)
+    about: Mapped[str | None] = mapped_column(Text)
+    interests: Mapped[str | None] = mapped_column(String(500))
+    marital_status: Mapped[str | None] = mapped_column(String(30))
+    physically_handicapped: Mapped[bool | None] = mapped_column(Boolean)
+    nationality: Mapped[str | None] = mapped_column(String(100))
     manager_id: Mapped[int | None] = mapped_column(ForeignKey("employees.emp_id"))
     status: Mapped[str] = mapped_column(String(50), default=EmpStatus.invited)
     invite_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
