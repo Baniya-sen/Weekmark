@@ -34,3 +34,7 @@
 3. **Pagination on lists:** Add `limit`/cursor pagination to `GET /list-employees` (and future list endpoints) before large enterprise orgs grow past hundreds of rows.
 4. **Real email provider & prod settings:** Plug in a real email provider (Resend/SES/SMTP) in `jobs/worker.py` and run with `APP_ENV=production` (`secure=True` cookies).
 5. **High concurrency tuning:** Sync endpoints use FastAPI's threadpool (~40 threads/worker) — scale out with more replicas, or move hot paths to async DB/Redis only if metrics show thread saturation.
+
+## Next Task
+
+- **Tasks & Timesheets — design and discussion first.** Do **not** jump straight into code or contracts; start with a full **blueprint and system design architecture** discussion (tables, relationships, edge cases, scaling, approval workflow, indexes, and state transitions) with the user first.
