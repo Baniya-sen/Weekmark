@@ -36,6 +36,27 @@ class Cache:
             logger.warning("Cache get count failed (%s): %s", key, e)
             return 0
 
+    def get_counts(self, *keys: str) -> list[int]:
+        if not keys:
+            return []
+
+        try:
+            counts = self._r.mget(keys)
+            if not isinstance(counts, list):
+                return [0] * len(keys)
+
+            valid_counts: list[int] = []
+            for raw in counts:
+                try:
+                    valid_counts.append(int(raw) if isinstance(raw, str) else 0)
+                except ValueError:
+                    valid_counts.append(0)
+            return valid_counts
+
+        except redis.RedisError as e:
+            logger.warning("Cache get counts failed (%s): %s", keys, e)
+            return [0] * len(keys)
+
     def set(self, key: str, value: dict, ttl: int, nx: bool = False) -> bool:
         if ttl <= 0:
             return False
@@ -91,13 +112,28 @@ class Cache:
 
     def increase(self, key: str, ttl: int):
         try:
-            count = self._r.incr(key)
-            if count == 1:
-                self._r.expire(key, ttl)
+            with self._r.pipeline() as pipe:
+                pipe.incr(key)
+                pipe.expire(key, ttl, nx=True)
+                pipe.execute()
         except redis.RedisError as e:
             logger.warning(
                 "Cache increase failed (%s): %s", key, e
             )
+            return
+
+    def increase_many(self, items: list[tuple[str, int]]) -> None:
+        if not items:
+            return
+
+        try:
+            with self._r.pipeline() as pipe:
+                for key, ttl in items:
+                    pipe.incr(key)
+                    pipe.expire(key, ttl, nx=True)
+                pipe.execute()
+        except redis.RedisError as e:
+            logger.warning("Cache increase_many failed (%s): %s", items, e)
             return
 
     def set_key_with_set_in_pipe(

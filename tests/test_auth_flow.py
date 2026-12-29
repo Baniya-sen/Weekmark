@@ -316,6 +316,7 @@ def test_redis_cache_hit_backfill_logout_and_fail_open(client, db):
     # 5. Fail-open: even if Redis raises RedisError, login /me /logout still work via Postgres
     class BrokenRedis:
         def get(self, *a, **kw): raise redis.RedisError("down")
+        def mget(self, *a, **kw): raise redis.RedisError("down")
         def set(self, *a, **kw): raise redis.RedisError("down")
         def delete(self, *a, **kw): raise redis.RedisError("down")
         def smembers(self, *a, **kw): raise redis.RedisError("down")

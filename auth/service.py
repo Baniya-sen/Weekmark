@@ -139,11 +139,11 @@ def request_code_to_verify(db: Session, admin_org_id, email: str) -> None:
 
 
 def verify_user_login(db: Session, data: schema.LoginEmailPass, ip: str) -> str:
+    ip_rl_key = f"{cachePrefix.rl}{cachePrefix.ip}{ip}"
+    email_rl_key = f"{cachePrefix.rl}{cachePrefix.email}{data.email.lower()}"
+
     try:
-        ip_tries = cache.get_count(f"{cachePrefix.rl}{cachePrefix.ip}{ip}")
-        email_tries = cache.get_count(
-            f"{cachePrefix.rl}{cachePrefix.email}{data.email.lower()}"
-        )
+        ip_tries, email_tries = cache.get_counts(ip_rl_key, email_rl_key)
         if (
             ip_tries >= AppLimits.login_ip_max
             or email_tries >= AppLimits.login_email_max
@@ -184,11 +184,10 @@ def verify_user_login(db: Session, data: schema.LoginEmailPass, ip: str) -> str:
         return raw_token
 
     except emp_exception.EmpDoesNotExists:
-        cache.increase(f"{cachePrefix.rl}{cachePrefix.ip}{ip}", AppLimits.login_ip_sec)
-        cache.increase(
-            f"{cachePrefix.rl}{cachePrefix.email}{data.email.lower()}",
-            AppLimits.login_email_sec,
-        )
+        cache.increase_many([
+            (ip_rl_key, AppLimits.login_ip_sec),
+            (email_rl_key, AppLimits.login_email_sec),
+        ])
         raise exception.WrongEmailOrPass("Email or Pass is wrong!")
     except IntegrityError:
         db.rollback()

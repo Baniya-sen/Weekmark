@@ -49,6 +49,9 @@ class FakeRedis:
     def get(self, key: str):
         return self.kv.get(key)
 
+    def mget(self, keys):
+        return [self.kv.get(k) for k in keys]
+
     def set(self, key: str, value: str, ex: int | None = None, nx: bool = False):
         if nx and key in self.kv:
             return None
@@ -102,8 +105,12 @@ class FakeRedis:
                 self._ops.append(lambda: parent.sadd(key, *values))
                 return self
 
-            def expire(self, key: str, ttl: int):
+            def expire(self, key: str, ttl: int, nx: bool = False):
                 self._ops.append(lambda: parent.expire(key, ttl))
+                return self
+
+            def incr(self, key: str):
+                self._ops.append(lambda: parent.incr(key))
                 return self
 
             def delete(self, *keys: str):
