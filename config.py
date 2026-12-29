@@ -31,7 +31,9 @@ class RouteSettings(BaseModel):
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore"
+    )
 
     app_env: str = "production"
     app_base_url: str = "http://127.0.0.1:8000"
@@ -72,6 +74,21 @@ class EmpStatus:
     deleted: ClassVar[str] = "deleted"
 
 
+class AvatarNS:
+    Prefix: ClassVar[str] = "avatar"
+    ORG: ClassVar[str] = "original"
+    PRE: ClassVar[str] = "preview"
+
+
+class AvatarTypes:
+    ORIGINAL: ClassVar[dict[str, str]] = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+    }
+    PREVIEW: ClassVar[dict[str, str]] = {"image/webp": "webp"}
+
+
 class TokenPurpose:
     verify_org: ClassVar[str] = "verify_org"
     invite_emp: ClassVar[str] = "invite_emp"
@@ -96,7 +113,7 @@ class AppLimits:
     avatar_put_url_sec: ClassVar[int] = 120
     avatar_get_url_sec: ClassVar[int] = 2 * 60 * 60
     avatar_max_bytes: ClassVar[int] = 5 * 1024 * 1024
-    avatar_preview_max_bytes: ClassVar[int] = 200 * 1024
+    preview_avatar_max_bytes: ClassVar[int] = 200 * 1024
 
 
 @lru_cache

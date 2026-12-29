@@ -22,9 +22,16 @@ def get_optional_user(
 Current_User_Optional = Annotated[schema.SessionUser | None, Depends(get_optional_user)]
 
 
-def check_user_admin(user: Current_User_Optional) -> schema.SessionUser:
+def check_user(user: Current_User_Optional) -> schema.SessionUser:
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated!")
+    return user
+
+
+Require_User = Annotated[schema.SessionUser, Depends(check_user)]
+
+
+def check_user_admin(user: Require_User) -> schema.SessionUser:
     if user.role != EmpRole.admin:
         raise HTTPException(status_code=403, detail="Admin access required!")
     return user

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, status
 
-from auth.dependencies import Require_Admin
+from auth.dependencies import Require_Admin, Require_User
 from config import get_configs
 from employees import exception, schema, service
 from postgres import SessionDep
@@ -12,7 +12,7 @@ routes = get_configs().routes
 @router.get(
     routes.api_list_employees,
     response_model=list[schema.ResponseEmployee],
-    status_code=status.HTTP_200_OK
+    status_code=status.HTTP_200_OK,
 )
 def list_all_employees(admin: Require_Admin, db: SessionDep):
     return service.list_all_employees(admin, db)
@@ -21,12 +21,10 @@ def list_all_employees(admin: Require_Admin, db: SessionDep):
 @router.post(
     routes.api_invite_employee,
     response_model=schema.ResponseEmployee,
-    status_code=status.HTTP_201_CREATED
+    status_code=status.HTTP_201_CREATED,
 )
 def invite_employee_to_org(
-        invite_details: schema.AddInviteEmployee,
-        admin: Require_Admin,
-        db: SessionDep
+    invite_details: schema.AddInviteEmployee, admin: Require_Admin, db: SessionDep
 ):
     try:
         return service.invite_employee(invite_details, admin, db)
@@ -36,3 +34,21 @@ def invite_employee_to_org(
         raise HTTPException(status_code=409, detail=str(e))
     except exception.EmpDoesNotExists as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post(
+    routes.api_avatar_upload_url,
+    response_model=schema.AvatarUploadUrlResponse,
+    status_code=status.HTTP_200_OK,
+)
+def get_signed_upload_avatar_url(
+    user: Require_User, avatar: schema.AddUpdateAvatarImagesRequest
+):
+    try:
+        return service.create_avatar_upload_urls(user, avatar)
+    except exception.AvatarSizeNotInLimit as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except exception.AvatarTypeCheckFailed as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except exception.AvatarUploadingFailed as e:
+        raise HTTPException(status_code=503, detail=str(e))

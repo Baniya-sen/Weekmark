@@ -32,12 +32,14 @@ Person and employee are the same row.
 | `industry` | varchar(100) | optional |
 | `role` | varchar(100) | e.g. `employee`, `manager`, `admin` |
 | `label` | varchar(100) | optional label (e.g. `PM`, `RM`) |
+| `avatar_key` | varchar(250) | optional S3 key for full original avatar |
+| `preview_avatar_key` | varchar(250) | optional S3 key for 256×256 WebP preview avatar |
 | `manager_id` | int | optional, self-referencing foreign key to `employees.emp_id` |
 | `status` | varchar(50) | e.g. `invited`, `active`, `deleted` |
 | `invite_expires_at` | timestamptz | optional |
 | `created_at` | timestamptz | server default `now()` |
 
-## email_verifications
+## token_verifications
 
 | Field | Type | Rules |
 |---|---|---|
@@ -61,9 +63,13 @@ Postgres-backed queue polled by `jobs/worker.py`.
 | `to_email` | varchar(100) | required |
 | `subject` | varchar(200) | required |
 | `body` | text | required (uses `{token}` placeholder replaced on send) |
+| `html_body` | text | optional HTML body |
+| `attempts` | int | required, default `0` (max `AppLimits.job_max_attempts` = 5 attempts) |
+| `last_error` | varchar(500) | nullable |
 | `sent_at` | timestamptz | nullable until sent |
-| `attempts` | int | required, default `0` (max 3 attempts) |
 | `claimed_at` | timestamptz | nullable, 5-minute stale claim timeout |
+| `next_retry_at` | timestamptz | nullable, exponential backoff with jitter |
+| `failed_at` | timestamptz | nullable, set when dead-lettered |
 
 ## user_session
 
@@ -79,7 +85,7 @@ Postgres-backed queue polled by `jobs/worker.py`.
 
 - `organizations.domain` and `employees.email` are unique.
 - Public email domains in `PUBLIC_DOMAINS` cannot create an organization.
-- `POST /auth/request-code` uses a 60-second Redis `nx=True` cooldown (`cooldown:code:{kind}:{subject_id}`) plus a 1-minute DB fallback check.
+- `POST /auth/request-code` is admin-only (`Require_Admin`) and uses a 6-hour (`AppLimits.resend_cooldown_sec`) Redis `nx=True` cooldown (`cooldown:code:{kind}:{subject_id}`) plus a Postgres DB fallback check.
 - `POST /auth/login` rate-limits failed attempts in Redis (`30/min` per IP, `5/5min` per lowercased email → `429 Too Many Requests`).
 - Active sessions are stored in `user_session` (21-day expiry) and cached fail-open in Redis (`session:{token_hash}` + `user_sessions:{emp_id}`).
 - Verification and session tokens are hashed with SHA-256 before storage; raw tokens are never stored.

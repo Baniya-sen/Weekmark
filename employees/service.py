@@ -1,24 +1,25 @@
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 from pwdlib import PasswordHash
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from auth import schema as auth_schema
-from config import AppLimits, EmpRole, EmpStatus, TokenPurpose
+from config import AppLimits, AvatarNS, AvatarTypes, EmpRole, EmpStatus, TokenPurpose
 from config import CacheSessionPrefix as cachePrefix
 from employees import exception, models, schema
 from employees.format import invite_employee_email
 from jobs.queue import enqueue
 from redis_client import cache
+from storage_client import storage
 
 password_hash = PasswordHash.recommended()
 
 
 def get_user_by_id(db: Session, emp_id: int) -> models.Employees:
     employee = db.scalars(
-        select(models.Employees)
-        .where(models.Employees.emp_id == emp_id)
+        select(models.Employees).where(models.Employees.emp_id == emp_id)
     ).one_or_none()
 
     if employee is None:
@@ -29,8 +30,7 @@ def get_user_by_id(db: Session, emp_id: int) -> models.Employees:
 
 def get_user_by_email(db: Session, email: str) -> models.Employees:
     employee = db.scalars(
-        select(models.Employees)
-        .where(models.Employees.email == email.lower())
+        select(models.Employees).where(models.Employees.email == email.lower())
     ).one_or_none()
 
     if employee is None:
@@ -40,14 +40,10 @@ def get_user_by_email(db: Session, email: str) -> models.Employees:
 
 
 def activate_user_with_password(
-        db: Session,
-        emp_id: int,
-        pass_hash: str,
-        role: str | None
+    db: Session, emp_id: int, pass_hash: str, role: str | None
 ) -> None:
     emp = db.scalars(
-        select(models.Employees)
-        .where(models.Employees.emp_id == emp_id)
+        select(models.Employees).where(models.Employees.emp_id == emp_id)
     ).one_or_none()
     if emp is None:
         raise exception.EmpDoesNotExists("Employee does not exists!")
@@ -60,31 +56,37 @@ def activate_user_with_password(
     emp.role = role if role else emp.role
 
 
-def verify_user_login(db: Session, data: auth_schema.LoginEmailPass) -> models.Employees:
+def verify_user_login(
+    db: Session, data: auth_schema.LoginEmailPass
+) -> models.Employees:
     emp = get_user_by_email(db, data.email)
     if (
-            emp.status != EmpStatus.active or
-            not emp.pass_hash or
-            not password_hash.verify(data.password, emp.pass_hash)
+        emp.status != EmpStatus.active
+        or not emp.pass_hash
+        or not password_hash.verify(data.password, emp.pass_hash)
     ):
         raise exception.EmpDoesNotExists("Employee does not exists!")
 
     return emp
 
 
-def list_all_employees(admin: auth_schema.SessionUser, db: Session) -> list[schema.ResponseEmployee]:
+def list_all_employees(
+    admin: auth_schema.SessionUser, db: Session
+) -> list[schema.ResponseEmployee]:
     all_org_employees = db.scalars(
-        select(models.Employees)
-        .where(models.Employees.org_id == admin.org_id)
+        select(models.Employees).where(models.Employees.org_id == admin.org_id)
     ).all()
 
-    return [schema.ResponseEmployee.model_validate(employee) for employee in all_org_employees]
+    return [
+        schema.ResponseEmployee.model_validate(employee)
+        for employee in all_org_employees
+    ]
 
 
 def invite_employee(
-        invite_details: schema.AddInviteEmployee,
-        admin: auth_schema.SessionUser,
-        db: Session
+    invite_details: schema.AddInviteEmployee,
+    admin: auth_schema.SessionUser,
+    db: Session,
 ) -> schema.ResponseEmployee:
     email = invite_details.email.strip().lower()
     cache_key = f"{cachePrefix.rl}{admin.org_id}{email}"
@@ -93,8 +95,7 @@ def invite_employee(
         raise exception.TooManyInviteRetries("Too many add employee re-tries!")
 
     already_exists = db.scalars(
-        select(models.Employees)
-        .where(models.Employees.email == email)
+        select(models.Employees).where(models.Employees.email == email)
     ).one_or_none()
     if already_exists is not None:
         if already_exists.invite_expires_at:
@@ -106,12 +107,11 @@ def invite_employee(
     # check if manager is in same organization
     if invite_details.manager_id:
         manager = db.scalars(
-            select(models.Employees)
-            .where(
+            select(models.Employees).where(
                 models.Employees.org_id == admin.org_id,
                 models.Employees.emp_id == invite_details.manager_id,
                 models.Employees.role.in_((EmpRole.manager, EmpRole.admin)),
-                models.Employees.status != EmpStatus.deleted
+                models.Employees.status != EmpStatus.deleted,
             )
         ).one_or_none()
         if not manager:
@@ -126,7 +126,8 @@ def invite_employee(
         industry=invite_details.industry if invite_details.industry else None,
         label=invite_details.label if invite_details.label else None,
         manager_id=invite_details.manager_id if invite_details.manager_id else None,
-        invite_expires_at=datetime.now(UTC) + timedelta(seconds=AppLimits.invite_expire_sec)
+        invite_expires_at=datetime.now(UTC)
+        + timedelta(seconds=AppLimits.invite_expire_sec),
     )
 
     db.add(new_employee)
@@ -147,3 +148,50 @@ def invite_employee(
     db.commit()
 
     return schema.ResponseEmployee.model_validate(new_employee)
+
+
+def create_avatar_upload_urls(
+    employee: auth_schema.SessionUser,
+    avatar: schema.AddUpdateAvatarImagesRequest,
+) -> schema.AvatarUploadUrlResponse:
+    if not 0 < avatar.size_bytes <= AppLimits.avatar_max_bytes:
+        raise exception.AvatarSizeNotInLimit("The image size should be in limits!")
+    if not 0 < avatar.preview_size_bytes <= AppLimits.preview_avatar_max_bytes:
+        raise exception.AvatarSizeNotInLimit(
+            "The image preview size should be in limits!"
+        )
+
+    ext = AvatarTypes.ORIGINAL.get(avatar.content_type)
+    if not ext:
+        raise exception.AvatarTypeCheckFailed(
+            "The image type should be what's defined!"
+        )
+
+    preview_ext = AvatarTypes.PREVIEW.get(avatar.preview_content_type)
+    if not preview_ext:
+        raise exception.AvatarTypeCheckFailed(
+            "The image type should be what's defined!"
+        )
+
+    hash_sep = uuid4().hex
+    emp_id = employee.emp_id
+    org_id = employee.org_id
+
+    key = f"{AvatarNS.Prefix}/{org_id}/{emp_id}/{hash_sep}/{AvatarNS.ORG}.{ext}"
+    preview_key = (
+        f"{AvatarNS.Prefix}/{org_id}/{emp_id}/{hash_sep}/{AvatarNS.PRE}.{preview_ext}"
+    )
+
+    url_org = storage.upload_to_storage(key, avatar.content_type)
+    url_pre = storage.upload_to_storage(preview_key, avatar.preview_content_type)
+    if url_org is None or url_pre is None:
+        raise exception.AvatarUploadingFailed(
+            "Something went wrong while uploading, Retry after sometime!"
+        )
+
+    return schema.AvatarUploadUrlResponse(
+        original_key=key,
+        original_upload_url=url_org,
+        preview_key=preview_key,
+        preview_upload_url=url_pre,
+    )

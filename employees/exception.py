@@ -20,3 +20,15 @@ class NotAuthorized(Exception):
 
 class TooManyInviteRetries(Exception):
     pass
+
+
+class AvatarSizeNotInLimit(Exception):
+    pass
+
+
+class AvatarTypeCheckFailed(Exception):
+    pass
+
+
+class AvatarUploadingFailed(Exception):
+    pass

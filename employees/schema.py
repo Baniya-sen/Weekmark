@@ -30,5 +30,19 @@ class AddInviteEmployee(BaseModel):
     manager_id: int | None = None
 
 
+class AddUpdateAvatarImagesRequest(BaseModel):
+    content_type: str
+    preview_content_type: str
+    size_bytes: int
+    preview_size_bytes: int
+
+
+class AvatarUploadUrlResponse(BaseModel):
+    original_key: str
+    original_upload_url: str
+    preview_key: str
+    preview_upload_url: str
+
+
 class MessageResponse(BaseModel):
     message: str = Field(default="", max_length=200)

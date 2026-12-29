@@ -156,43 +156,31 @@ Redis `INCR`+`EXPIRE` rate limits on `login` (`30/min` per IP, `5/5min` per lowe
     - Protected fields (`name`, `email`, `role`, `status`, `org_id`, `manager_id`) remain admin-only / immutable by the
       employee.
 
+## 2026-12-29 — Alembic migrations, avatar upload, and self-service profile
+
+**Completed:**
+
+- **Alembic migrations:** Initialized Alembic with baseline migration (`f5126d3cc88a`) and added nullable `avatar_key`
+  and `preview_avatar_key` columns to `employees` (`72b31835ff29`).
+- **`auth/dependencies.py`:** Added `check_user` and `Require_User` (any authenticated user → `401` if unauthenticated).
+  `check_user_admin` builds on `Require_User`.
+- **Avatar upload & self-service profile (`employees/router.py`, `employees/service.py`, `employees/schema.py`,
+  `employees/exception.py`):**
+  - `POST routes.api_avatar_upload_url` (`"/account/avatar/upload-url"`, `Require_User`): validates `content_type`
+    against `AvatarTypes.ORIGINAL` and `preview_content_type` against `AvatarTypes.PREVIEW`, enforces
+    `AppLimits.avatar_max_bytes` (5 MB) and `AppLimits.preview_avatar_max_bytes` (200 KB), generates unique
+    `avatars/{org_id}/{emp_id}/{uuid}/` keys, and returns two presigned `PUT` URLs (`503` if presigning fails).
+  - `POST routes.api_avatar_confirm` (`"/account/avatar/confirm"`, `Require_User`): verifies prefix ownership (`403`)
+    and `..` rejection, validates both objects via `storage.verify_file_exists` (`400`), updates `avatar_key` and
+    `preview_avatar_key`, commits, best-effort deletes old keys when replaced, and returns `{ avatar_url }`
+    (fail-open presigned preview `GET` URL).
+  - `PATCH routes.api_update_profile` (`"/account/profile"`, `Require_User`): updates only `label` (blank/whitespace
+    normalized to `None`), ignoring protected fields, and returns `{ message, label }`.
+  - `GET /list-employees`: populates fail-open presigned preview `avatar_url` on `ResponseEmployee`.
+
 **Next To Do:**
 
-1. **Alembic migrations:** Replace `create_all` with Alembic (init, baseline migration, `alembic stamp head` on existing
-   Neon DB, then autogenerate all future schema changes).
-2. **Avatar upload & employee self-service profile** (routes already added in `config.py` and wired in `Dashboard.jsx`
-   **Profile** tab):
-    - Add nullable `avatar_key` and `preview_avatar_key` columns to `employees` via Alembic.
-    - Return presigned preview `GET` URL as `avatar_url` (fail-open `None` if unavailable) in `ResponseEmployee` on
-      `GET /list-employees` (and optionally in `GET /account/me`).
-    - **`POST` `routes.api_avatar_upload_url`** (`"/account/avatar/upload-url"`, requires any logged-in user):
-        - **Input:** `{ content_type, size_bytes, preview_content_type, preview_size_bytes }`.
-        - **What to do:** Validate both types against allowlist (`image/jpeg`, `image/png`, `image/webp` for original;
-          `image/webp` for preview) and sizes (`0 < size_bytes <= AppLimits.avatar_max_bytes`,
-          `0 < preview_size_bytes <= AppLimits.avatar_preview_max_bytes`). Generate unique tenant-scoped keys under
-          `avatars/{org_id}/{emp_id}/{uuid}/` (`original.{ext}` and `preview.webp`) and presign 2 `PUT` URLs via
-          `storage.upload_to_storage`.
-        - **Output (`200 OK`):** `{ original_key, original_upload_url, preview_key, preview_upload_url }`.
-        - **Errors:** `401` not logged in; `400` unsupported content type or size out of range; `503` if presigning
-          fails (`None`).
-    - **`POST` `routes.api_avatar_confirm`** (`"/account/avatar/confirm"`, requires any logged-in user):
-        - **Input:** `{ original_key, preview_key }`.
-        - **What to do:** Confirm **both** keys start with `avatars/{org_id}/{emp_id}/`. Verify both objects exist and
-          pass `storage.verify_file_exists` (`head_object` checking size limit and MIME type). Save old keys, update
-          `employees.avatar_key` and `employees.preview_avatar_key`, commit, then best-effort delete the old keys
-          (fail-open).
-        - **Output (`200 OK`):** `{ avatar_url }` (presigned `GET` URL of the new **preview** object, or `null` if
-          signing fails open).
-        - **Errors:** `401` not logged in; `403` key does not belong to `avatars/{org_id}/{emp_id}/`; `400` object
-          missing or fails size/type verification.
-    - **`PATCH` `routes.api_update_profile`** (`"/account/profile"`, requires any logged-in user):
-        - **Input:** `{ label }` (nullable string, max length matching employee model). Ignore/reject protected fields
-          (`name`, `email`, `role`, `status`, `org_id`, `manager_id`).
-        - **What to do:** Update only allowed self-service fields on the logged-in employee's row and commit.
-          Refresh/delete session cache only if cached fields changed.
-        - **Output (`200 OK`):** `{ message, label }`.
-        - **Errors:** `401` not logged in; `400`/`422` invalid field value; `404` employee row missing.
-3. **Timesheets & Tasks:**
+1. **Timesheets & Tasks:**
     - **Tasks:** track time spent per employee per task, approver, and status.
     - **Timesheets:** weekly hours (`Mon–Fri`) linked to tasks, submitted for manager/admin approval; wire the
       **Timesheets** and **Approvals** tabs.
