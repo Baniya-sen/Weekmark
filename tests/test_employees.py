@@ -169,7 +169,13 @@ def test_invite_employee_requires_admin(client, db):
 
     assert client.post(
         routes.api_invite_employee,
-        json={"email": "new@invguard.com", "name": "New", "role": "employee"},
+        json={
+            "email": "new@invguard.com",
+            "name": "New",
+            "role": "employee",
+            "phone_number": "+919876543210",
+            "gender": "Male",
+        },
     ).status_code == 403
 
 
@@ -186,7 +192,15 @@ def test_invite_employee_full_end_to_end_flow(client, db, monkeypatch):
     # Admin invites employee
     inv_res = client.post(
         routes.api_invite_employee,
-        json={"email": "Dev@E2E.com", "name": "Dev One", "role": "manager", "label": "PM"},
+        json={
+            "email": "Dev@E2E.com",
+            "name": "Dev One",
+            "role": "manager",
+            "label": "PM",
+            "phone_number": "+919876543210",
+            "gender": "Female",
+            "dob": "1998-05-14",
+        },
     )
     assert inv_res.status_code == 201, inv_res.text
     body = inv_res.json()
@@ -195,6 +209,11 @@ def test_invite_employee_full_end_to_end_flow(client, db, monkeypatch):
     assert body["label"] == "PM"
     assert body["status"] == "invited"
     assert body["emp_id"] > 0
+
+    emp_row = db.get(Employees, body["emp_id"])
+    assert emp_row.phone_number == "+919876543210"
+    assert emp_row.gender == "Female"
+    assert str(emp_row.dob) == "1998-05-14"
 
     # Worker processes queued invite_emp email
     assert run_next_job() is True
@@ -222,21 +241,39 @@ def test_invite_employee_duplicate_rate_limit_and_invalid_role(client, db):
     # Invalid role -> 422
     bad_role = client.post(
         routes.api_invite_employee,
-        json={"email": "bad@invdup.com", "name": "Bad", "role": "superadmin"},
+        json={
+            "email": "bad@invdup.com",
+            "name": "Bad",
+            "role": "superadmin",
+            "phone_number": "+919876543210",
+            "gender": "Male",
+        },
     )
     assert bad_role.status_code == 422
 
     # First invite succeeds
     assert client.post(
         routes.api_invite_employee,
-        json={"email": "dup@invdup.com", "name": "Dup", "role": "employee"},
+        json={
+            "email": "dup@invdup.com",
+            "name": "Dup",
+            "role": "employee",
+            "phone_number": "+919876543210",
+            "gender": "Male",
+        },
     ).status_code == 201
 
     # Duplicate attempts 1..5 -> 409; 6th -> 429
     for i in range(6):
         r = client.post(
             routes.api_invite_employee,
-            json={"email": "DUP@invdup.com", "name": "Dup", "role": "employee"},
+            json={
+                "email": "DUP@invdup.com",
+                "name": "Dup",
+                "role": "employee",
+                "phone_number": "+919876543210",
+                "gender": "Male",
+            },
         )
         assert r.status_code == (409 if i < 5 else 429)
 
@@ -262,25 +299,53 @@ def test_invite_employee_manager_validation(client, db):
     # Cross-org manager -> 400
     assert client.post(
         routes.api_invite_employee,
-        json={"email": "x1@mgra.com", "name": "X1", "role": "employee", "manager_id": admin_b.emp_id},
+        json={
+            "email": "x1@mgra.com",
+            "name": "X1",
+            "role": "employee",
+            "phone_number": "+919876543210",
+            "gender": "Male",
+            "manager_id": admin_b.emp_id,
+        },
     ).status_code == 400
 
     # Regular employee (not manager/admin) -> 400
     assert client.post(
         routes.api_invite_employee,
-        json={"email": "x2@mgra.com", "name": "X2", "role": "employee", "manager_id": regular_a.emp_id},
+        json={
+            "email": "x2@mgra.com",
+            "name": "X2",
+            "role": "employee",
+            "phone_number": "+919876543210",
+            "gender": "Male",
+            "manager_id": regular_a.emp_id,
+        },
     ).status_code == 400
 
     # Non-existent manager -> 400
     assert client.post(
         routes.api_invite_employee,
-        json={"email": "x3@mgra.com", "name": "X3", "role": "employee", "manager_id": 999999},
+        json={
+            "email": "x3@mgra.com",
+            "name": "X3",
+            "role": "employee",
+            "phone_number": "+919876543210",
+            "gender": "Male",
+            "manager_id": 999999,
+        },
     ).status_code == 400
 
     # Same-org admin/manager -> 201
     ok = client.post(
         routes.api_invite_employee,
-        json={"email": "ok@mgra.com", "name": "OK", "role": "employee", "manager_id": admin_a.emp_id},
+        json={
+            "email": "ok@mgra.com",
+            "name": "OK",
+            "role": "employee",
+            "phone_number": "+919876543210",
+            "gender": "Any Others",
+            "manager_id": admin_a.emp_id,
+        },
     )
     assert ok.status_code == 201
     assert ok.json()["manager_id"] == admin_a.emp_id

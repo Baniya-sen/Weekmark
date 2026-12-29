@@ -69,6 +69,9 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
     name: "",
     email: "",
     role: "employee",
+    phone_number: "",
+    gender: "Male",
+    dob: "",
     manager_id: "",
     label: "",
   });
@@ -148,6 +151,9 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
           email: inviteForm.email.trim(),
           name: inviteForm.name.trim(),
           role: inviteForm.role,
+          phone_number: inviteForm.phone_number.trim(),
+          gender: inviteForm.gender,
+          dob: inviteForm.dob || null,
           manager_id: inviteForm.manager_id ? Number(inviteForm.manager_id) : null,
           label: inviteForm.label.trim() || null,
         },
@@ -157,7 +163,16 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
       } else {
         setEmployeesLoaded(false);
       }
-      setInviteForm({ name: "", email: "", role: "employee", manager_id: "", label: "" });
+      setInviteForm({
+        name: "",
+        email: "",
+        role: "employee",
+        phone_number: "",
+        gender: "Male",
+        dob: "",
+        manager_id: "",
+        label: "",
+      });
       setShowAddForm(false);
       setEmpMsg({ text: `Invite sent to ${created.email}.`, ok: true });
     } catch (err) {
@@ -503,6 +518,46 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
                       <option value="manager">Manager</option>
                       <option value="admin">Admin</option>
                     </select>
+                  </label>
+
+                  <label htmlFor="emp-phone">
+                    Phone number
+                    <input
+                      id="emp-phone"
+                      type="tel"
+                      value={inviteForm.phone_number}
+                      onChange={(e) =>
+                        setInviteForm((f) => ({ ...f, phone_number: e.target.value }))
+                      }
+                      required
+                      minLength={12}
+                      maxLength={20}
+                      placeholder="+919876543210"
+                    />
+                  </label>
+
+                  <label htmlFor="emp-gender">
+                    Gender
+                    <select
+                      id="emp-gender"
+                      value={inviteForm.gender}
+                      onChange={(e) => setInviteForm((f) => ({ ...f, gender: e.target.value }))}
+                      required
+                    >
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                      <option value="Any Others">Any Others</option>
+                    </select>
+                  </label>
+
+                  <label htmlFor="emp-dob">
+                    Date of birth <small>(optional)</small>
+                    <input
+                      id="emp-dob"
+                      type="date"
+                      value={inviteForm.dob}
+                      onChange={(e) => setInviteForm((f) => ({ ...f, dob: e.target.value }))}
+                    />
                   </label>
 
                   <label htmlFor="emp-manager">
