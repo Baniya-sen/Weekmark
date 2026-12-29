@@ -460,3 +460,58 @@ def test_avatar_confirm_edge_cases(client, db, monkeypatch):
     emp_row = db.get(Employees, emp.emp_id)
     assert emp_row.avatar_key is None
     assert emp_row.preview_avatar_key is None
+
+
+def test_list_employees_includes_avatar_url_and_fails_open(client, db, monkeypatch):
+    fake = FakeAvatarStorage()
+    monkeypatch.setattr("employees.service.storage", fake)
+    _, emp = _create_org_and_employee(
+        client, db, email="admin@listava.com", name="ListAva Org"
+    )
+
+    # Employee uploads and confirms avatar
+    assert (
+        client.post(
+            routes.api_login,
+            json={"email": emp.email, "password": "emppassword123"},
+        ).status_code
+        == 200
+    )
+    up = client.post(routes.api_avatar_upload_url, json=_valid_upload_payload()).json()
+    fake.objects[up["original_key"]] = {"size": 2048, "content_type": "image/png"}
+    fake.objects[up["preview_key"]] = {"size": 1024, "content_type": "image/webp"}
+    assert (
+        client.post(
+            routes.api_avatar_confirm,
+            json={
+                "original_key": up["original_key"],
+                "preview_key": up["preview_key"],
+            },
+        ).status_code
+        == 200
+    )
+
+    # Admin calls GET /list-employees: emp has presigned preview URL, admin has None
+    client.post(routes.api_logout)
+    assert (
+        client.post(
+            routes.api_login,
+            json={"email": "admin@listava.com", "password": "adminpassword123"},
+        ).status_code
+        == 200
+    )
+    res = client.get(routes.api_list_employees)
+    assert res.status_code == 200, res.text
+    by_email = {item["email"]: item for item in res.json()}
+    assert by_email[emp.email]["avatar_url"] == (
+        f"https://storage.example/get/{up['preview_key']}"
+    )
+    assert by_email["admin@listava.com"]["avatar_url"] is None
+
+    # Fail-open: if presign GET fails, GET /list-employees still returns 200 with avatar_url=None
+    fake.fail_get = True
+    res_fail_open = client.get(routes.api_list_employees)
+    assert res_fail_open.status_code == 200
+    by_email_fo = {item["email"]: item for item in res_fail_open.json()}
+    assert by_email_fo[emp.email]["avatar_url"] is None
+    assert by_email_fo["admin@listava.com"]["avatar_url"] is None

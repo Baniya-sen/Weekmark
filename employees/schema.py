@@ -18,6 +18,7 @@ class ResponseEmployee(BaseModel):
     status: str | None = Field(default=None, max_length=150)
     label: str | None = None
     manager_id: int | None = None
+    avatar_url: str | None = None
 
 
 class AddInviteEmployee(BaseModel):

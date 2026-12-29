@@ -174,10 +174,13 @@ Redis `INCR`+`EXPIRE` rate limits on `login` (`30/min` per IP, `5/5min` per lowe
 - **`PATCH routes.api_update_profile` (`"/account/profile"`, `Require_User`):** Implemented by user — partial update via
   `model_dump(exclude_unset=True)` (`400` on empty `{}`, `404` if employee missing), returning updated `UpdateUserProfile`.
   Frontend **Profile** tab in `Dashboard.jsx` updated for all 6 self-service fields and rebuilt.
+- **`GET /list-employees` (`Require_Admin`):** Implemented by user — populates fail-open presigned preview `avatar_url`
+  on `ResponseEmployee` (defaults to `None` when unset or if signing fails).
 - **Tests:** Updated `tests/test_storage_client.py` for batch `delete_objects`, added `tests/test_avatar_flow.py`
-  covering happy path and edge cases for `upload-url` and `confirm`, updated `tests/test_employees.py` for required
-  `phone_number` / `gender` and optional `dob` on invite, and added `tests/test_profile.py` covering partial `PATCH`,
-  explicit `null`, empty `{}` `400`, protected fields, `max_length`/type `422`, `405`, and stale session `404`.
+  covering happy path, edge cases for `upload-url` / `confirm`, and `GET /list-employees` `avatar_url` (including
+  fail-open), updated `tests/test_employees.py` for required `phone_number` / `gender` and optional `dob` on invite, and
+  added `tests/test_profile.py` covering partial `PATCH`, explicit `null`, empty `{}` `400`, protected fields,
+  `max_length`/type `422`, `405`, and stale session `404`.
 - **Employee profile schema (`employees/models.py`, `employees/schema.py`, `employees/service.py`, `Dashboard.jsx`):**
   Added 8 nullable columns to `Employees` (`phone_number`, `gender`, `dob`, `about`, `interests`, `marital_status`,
   `physically_handicapped`, `nationality`). `POST /employee/invite` accepts required `phone_number` (min `12`) and
@@ -192,10 +195,9 @@ Redis `INCR`+`EXPIRE` rate limits on `login` (`30/min` per IP, `5/5min` per lowe
 **Next To Do:**
 
 1. **Alembic migration:** Autogenerate and run `alembic upgrade head` for the 8 new `Employees` columns.
-2. **`GET /list-employees`:** Populate fail-open presigned preview `avatar_url` on `ResponseEmployee`.
-3. **Admin employee edit endpoint (`Require_Admin`):** Update admin-managed fields for any employee in the same org
+2. **Admin employee edit endpoint (`Require_Admin`):** Update admin-managed fields for any employee in the same org
    (including the admin themselves).
-4. **Timesheets & Tasks:**
+3. **Timesheets & Tasks:**
     - **Tasks:** track time spent per employee per task, approver, and status.
     - **Timesheets:** weekly hours (`Mon–Fri`) linked to tasks, submitted for manager/admin approval; wire the
       **Timesheets** and **Approvals** tabs.

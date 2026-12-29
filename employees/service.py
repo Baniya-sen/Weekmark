@@ -78,10 +78,15 @@ def list_all_employees(
         select(models.Employees).where(models.Employees.org_id == admin.org_id)
     ).all()
 
-    return [
-        schema.ResponseEmployee.model_validate(employee)
-        for employee in all_org_employees
-    ]
+    results: list[schema.ResponseEmployee] = []
+
+    for employee in all_org_employees:
+        res_model = schema.ResponseEmployee.model_validate(employee)
+        if employee.preview_avatar_key:
+            res_model.avatar_url = storage.get_from_storage(employee.preview_avatar_key)
+        results.append(res_model)
+
+    return results
 
 
 def invite_employee(
