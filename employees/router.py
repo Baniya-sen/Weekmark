@@ -88,3 +88,24 @@ def update_user_profile(
         raise HTTPException(status_code=400, detail=str(e))
     except exception.EmpDoesNotExists as e:
         raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.patch(
+    routes.api_update_employee,
+    response_model=schema.ResponseEmployee,
+    status_code=status.HTTP_200_OK,
+)
+def admin_update_employee(
+    emp_id: int,
+    data: schema.AdminUpdateEmployee,
+    admin: Require_Admin,
+    db: SessionDep,
+):
+    try:
+        return service.admin_update_employee(db, emp_id, data, admin)
+    except exception.NoDataProvided as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except exception.InvalidManager as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except exception.EmpDoesNotExists as e:
+        raise HTTPException(status_code=404, detail=str(e))

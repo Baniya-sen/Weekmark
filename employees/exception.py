@@ -40,3 +40,7 @@ class AvatarVerificationFailed(Exception):
 
 class NoDataProvided(Exception):
     pass
+
+
+class InvalidManager(Exception):
+    pass

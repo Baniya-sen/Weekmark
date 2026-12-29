@@ -26,6 +26,7 @@ class RouteSettings(BaseModel):
     api_user_profile: str = "/account/profile"
     api_list_employees: str = "/list-employees"
     api_invite_employee: str = "/employee/invite"
+    api_update_employee: str = "/employee/{emp_id}"
     api_avatar_upload_url: str = "/account/avatar/upload-url"
     api_avatar_confirm: str = "/account/avatar/confirm"
     api_update_profile: str = "/account/profile"

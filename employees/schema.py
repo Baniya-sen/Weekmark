@@ -18,6 +18,10 @@ class ResponseEmployee(BaseModel):
     status: str | None = Field(default=None, max_length=150)
     label: str | None = None
     manager_id: int | None = None
+    phone_number: str | None = None
+    gender: str | None = None
+    dob: date | None = None
+    industry: str | None = None
     avatar_url: str | None = None
 
 
@@ -67,6 +71,19 @@ class UpdateUserProfile(BaseModel):
     marital_status: str | None = Field(default=None, max_length=30)
     physically_handicapped: bool | None = None
     nationality: str | None = Field(default=None, max_length=100)
+
+
+class AdminUpdateEmployee(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    role: Literal["employee", "manager", "admin"] | None = None
+    phone_number: str | None = Field(default=None, min_length=12, max_length=20)
+    gender: Literal["Male", "Female", "Any Others"] | None = None
+    dob: date | None = None
+    industry: str | None = Field(default=None, max_length=150)
+    label: str | None = Field(default=None, max_length=100)
+    manager_id: int | None = None
 
 
 class MessageResponse(BaseModel):

@@ -77,6 +77,17 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
     manager_id: "",
     label: "",
   });
+  const [editingEmp, setEditingEmp] = useState(null);
+  const [editBusy, setEditBusy] = useState(false);
+  const [editForm, setEditForm] = useState({
+    name: "",
+    role: "employee",
+    phone_number: "",
+    gender: "Male",
+    dob: "",
+    manager_id: "",
+    label: "",
+  });
 
   // Organization state (admin only)
   const [org, setOrg] = useState(null);
@@ -212,6 +223,51 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
       });
     } finally {
       setResendEmail("");
+    }
+  }
+
+  function startEditEmployee(emp) {
+    setShowAddForm(false);
+    setEmpMsg(null);
+    setEditingEmp(emp);
+    setEditForm({
+      name: emp.name || "",
+      role: emp.role || "employee",
+      phone_number: emp.phone_number || "",
+      gender: emp.gender || "",
+      dob: emp.dob || "",
+      manager_id: emp.manager_id ? String(emp.manager_id) : "",
+      label: emp.label || "",
+    });
+  }
+
+  async function handleEditSave(e) {
+    e.preventDefault();
+    if (!editingEmp || !e.currentTarget.reportValidity()) return;
+
+    setEditBusy(true);
+    setEmpMsg(null);
+    try {
+      const url = routes.api_update_employee.replace("{emp_id}", String(editingEmp.emp_id));
+      const payload = {
+        name: editForm.name.trim(),
+        role: editForm.role,
+        ...(editForm.phone_number.trim() ? { phone_number: editForm.phone_number.trim() } : {}),
+        ...(editForm.gender ? { gender: editForm.gender } : {}),
+        dob: editForm.dob || null,
+        manager_id: editForm.manager_id ? Number(editForm.manager_id) : null,
+        label: editForm.label.trim() || null,
+      };
+      const updated = await apiRequest(url, { method: "PATCH", body: payload });
+      setEmployees((prev) =>
+        prev.map((item) => (item.emp_id === updated.emp_id ? updated : item))
+      );
+      setEditingEmp(null);
+      setEmpMsg({ text: `Updated ${updated.name}.`, ok: true });
+    } catch (err) {
+      setEmpMsg({ text: err.message || "Could not update employee.", ok: false });
+    } finally {
+      setEditBusy(false);
     }
   }
 
@@ -643,6 +699,120 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
               </form>
             )}
 
+            {editingEmp && (
+              <form className="card" style={{ marginBottom: 24 }} onSubmit={handleEditSave}>
+                <h2>Edit {editingEmp.name}</h2>
+                <div className="form-grid">
+                  <label htmlFor="edit-emp-name">
+                    Full name
+                    <input
+                      id="edit-emp-name"
+                      value={editForm.name}
+                      onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
+                      required
+                      maxLength={100}
+                    />
+                  </label>
+
+                  <label htmlFor="edit-emp-role">
+                    Role
+                    <select
+                      id="edit-emp-role"
+                      value={editForm.role}
+                      onChange={(e) => setEditForm((f) => ({ ...f, role: e.target.value }))}
+                    >
+                      <option value="employee">Employee</option>
+                      <option value="manager">Manager</option>
+                      <option value="admin">Admin</option>
+                    </select>
+                  </label>
+
+                  <label htmlFor="edit-emp-phone">
+                    Phone number
+                    <input
+                      id="edit-emp-phone"
+                      type="tel"
+                      value={editForm.phone_number}
+                      onChange={(e) =>
+                        setEditForm((f) => ({ ...f, phone_number: e.target.value }))
+                      }
+                      minLength={12}
+                      maxLength={20}
+                      placeholder="+919876543210"
+                    />
+                  </label>
+
+                  <label htmlFor="edit-emp-gender">
+                    Gender
+                    <select
+                      id="edit-emp-gender"
+                      value={editForm.gender}
+                      onChange={(e) => setEditForm((f) => ({ ...f, gender: e.target.value }))}
+                    >
+                      <option value="">Keep current</option>
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                      <option value="Any Others">Any Others</option>
+                    </select>
+                  </label>
+
+                  <label htmlFor="edit-emp-dob">
+                    Date of birth <small>(optional)</small>
+                    <input
+                      id="edit-emp-dob"
+                      type="date"
+                      value={editForm.dob}
+                      onChange={(e) => setEditForm((f) => ({ ...f, dob: e.target.value }))}
+                    />
+                  </label>
+
+                  <label htmlFor="edit-emp-manager">
+                    Manager <small>(optional)</small>
+                    <select
+                      id="edit-emp-manager"
+                      value={editForm.manager_id}
+                      onChange={(e) =>
+                        setEditForm((f) => ({ ...f, manager_id: e.target.value }))
+                      }
+                    >
+                      <option value="">None</option>
+                      {managers
+                        .filter((m) => m.emp_id !== editingEmp.emp_id)
+                        .map((m) => (
+                          <option key={m.emp_id} value={m.emp_id}>
+                            {m.name} ({m.role})
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+
+                  <label htmlFor="edit-emp-label">
+                    Label <small>(optional)</small>
+                    <input
+                      id="edit-emp-label"
+                      value={editForm.label}
+                      onChange={(e) => setEditForm((f) => ({ ...f, label: e.target.value }))}
+                      maxLength={100}
+                      placeholder="PM"
+                    />
+                  </label>
+                </div>
+
+                <div className="dash-actions">
+                  <button
+                    type="button"
+                    className="btn-sm"
+                    onClick={() => setEditingEmp(null)}
+                  >
+                    Cancel
+                  </button>
+                  <button className="go" type="submit" disabled={editBusy}>
+                    {editBusy ? "Saving…" : "Save changes"}
+                  </button>
+                </div>
+              </form>
+            )}
+
             {!employeesLoaded ? (
               <div className="card">
                 <p className="empty-note">Loading employees…</p>
@@ -682,9 +852,18 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
                       <div className="emp-foot">
                         {isActive && <span className="pill-green">Active</span>}
                         {isDeleted && <span className="pill-muted">Not available</span>}
-                        {isInvited && (
-                          <>
-                            <span className="dash-role">Unverified</span>
+                        {isInvited && <span className="dash-role">Unverified</span>}
+                        <div style={{ display: "flex", gap: 8, marginLeft: "auto" }}>
+                          {!isDeleted && (
+                            <button
+                              type="button"
+                              className="btn-sm"
+                              onClick={() => startEditEmployee(emp)}
+                            >
+                              Edit
+                            </button>
+                          )}
+                          {isInvited && (
                             <button
                               type="button"
                               className="btn-sm"
@@ -693,8 +872,8 @@ export default function Dashboard({ me, onSignOut, busy, status }) {
                             >
                               {resendEmail === emp.email ? "Sending…" : "Resend email"}
                             </button>
-                          </>
-                        )}
+                          )}
+                        </div>
                       </div>
                     </article>
                   );

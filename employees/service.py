@@ -325,3 +325,63 @@ def update_user_profile(
     db.commit()
 
     return schema.UpdateUserProfile.model_validate(emp)
+
+
+def admin_update_employee(
+    db: Session,
+    emp_id: int,
+    data: schema.AdminUpdateEmployee,
+    admin: auth_schema.SessionUser,
+) -> schema.ResponseEmployee:
+    updates = data.model_dump(exclude_unset=True)
+    if not updates:
+        raise exception.NoDataProvided("No fields provided to update.")
+
+    if "name" in updates and updates["name"] is None:
+        raise exception.NoDataProvided("Name cannot be null.")
+    if "role" in updates and updates["role"] is None:
+        raise exception.NoDataProvided("Role cannot be null.")
+
+    emp = db.scalars(
+        select(models.Employees).where(
+            models.Employees.emp_id == emp_id,
+            models.Employees.org_id == admin.org_id,
+        )
+    ).one_or_none()
+    if emp is None:
+        raise exception.EmpDoesNotExists("Employee not found in this organization.")
+
+    if "manager_id" in updates and updates["manager_id"] is not None:
+        new_manager_id = updates["manager_id"]
+        if new_manager_id == emp_id:
+            raise exception.InvalidManager("Employee cannot be their own manager.")
+        manager = db.scalars(
+            select(models.Employees).where(
+                models.Employees.org_id == admin.org_id,
+                models.Employees.emp_id == new_manager_id,
+                models.Employees.role.in_((EmpRole.manager, EmpRole.admin)),
+                models.Employees.status != EmpStatus.deleted,
+            )
+        ).one_or_none()
+        if not manager:
+            raise exception.InvalidManager("Manager with this id does not exist!")
+
+    session_changed = "name" in updates or "role" in updates
+    for field, value in updates.items():
+        if field == "name" and isinstance(value, str):
+            value = value.strip()
+        setattr(emp, field, value)
+
+    db.commit()
+
+    if session_changed:
+        u_key = f"{cachePrefix.u_prefix}{emp.emp_id}"
+        token_hashes = cache.get_set(u_key)
+        keys_to_delete = [f"{cachePrefix.s_prefix}{th}" for th in token_hashes]
+        keys_to_delete.append(u_key)
+        cache.delete(*keys_to_delete)
+
+    res_model = schema.ResponseEmployee.model_validate(emp)
+    if emp.preview_avatar_key:
+        res_model.avatar_url = storage.get_from_storage(emp.preview_avatar_key)
+    return res_model

@@ -19,6 +19,7 @@ const DEFAULT_ROUTES = {
   api_user_profile: "/account/profile",
   api_list_employees: "/list-employees",
   api_invite_employee: "/employee/invite",
+  api_update_employee: "/employee/{emp_id}",
   api_avatar_upload_url: "/account/avatar/upload-url",
   api_avatar_confirm: "/account/avatar/confirm",
   api_update_profile: "/account/profile",
