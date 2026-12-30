@@ -11,6 +11,8 @@ export default function SetPasswordPage() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
 
+  const presetEmail = (location.state?.email || searchParams.get("email") || "").trim();
+  const [email, setEmail] = useState(presetEmail);
   const [token, setToken] = useState(() => (searchParams.get("token") || "").trim());
   const [verifiedToken, setVerifiedToken] = useState("");
   const [password, setPassword] = useState("");
@@ -43,7 +45,7 @@ export default function SetPasswordPage() {
       try {
         await apiRequest(routes.api_verify_code, {
           method: "POST",
-          body: { token },
+          body: { email: email.trim(), token },
         });
         setVerifiedToken(token);
         setStatus({
@@ -69,7 +71,7 @@ export default function SetPasswordPage() {
     try {
       await apiRequest(routes.api_set_password, {
         method: "POST",
-        body: { token, password },
+        body: { email: email.trim(), token, password },
       });
       setPassword("");
       setConfirm("");
@@ -101,24 +103,42 @@ export default function SetPasswordPage() {
     >
       <form onSubmit={handleSubmit}>
         {!isVerified ? (
-          <label htmlFor="token">
-            <span className="label-row">
-              <span>Code from your email</span>
-              <span className="count">{token.length} / 43</span>
-            </span>
-            <input
-              id="token"
-              name="token"
-              className="mono"
-              value={token}
-              onChange={(e) => handleTokenChange(e.target.value)}
-              required
-              minLength={43}
-              maxLength={43}
-              spellCheck={false}
-              autoComplete="off"
-            />
-          </label>
+          <>
+            {!presetEmail && (
+              <label htmlFor="email">
+                Email
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  maxLength={100}
+                  autoComplete="username"
+                  placeholder="you@company.com"
+                />
+              </label>
+            )}
+            <label htmlFor="token">
+              <span className="label-row">
+                <span>Code from your email</span>
+                <span className="count">{token.length} / 43</span>
+              </span>
+              <input
+                id="token"
+                name="token"
+                className="mono"
+                value={token}
+                onChange={(e) => handleTokenChange(e.target.value)}
+                required
+                minLength={6}
+                maxLength={43}
+                spellCheck={false}
+                autoComplete="off"
+              />
+            </label>
+          </>
         ) : (
           <>
             <PasswordField

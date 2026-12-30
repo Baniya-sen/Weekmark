@@ -7,6 +7,7 @@ import { useRoutes } from "../routesContext";
 export default function FirstSignInPage() {
   const routes = useRoutes();
   const navigate = useNavigate();
+  const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(null);
@@ -15,17 +16,22 @@ export default function FirstSignInPage() {
     e.preventDefault();
     if (!e.currentTarget.reportValidity()) return;
 
+    const trimmedEmail = email.trim();
     const trimmed = code.trim();
     setBusy(true);
     setStatus(null);
     try {
       await apiRequest(routes.api_verify_code, {
         method: "POST",
-        body: { token: trimmed },
+        body: { email: trimmedEmail, token: trimmed },
       });
-      navigate(`${routes.page_set_password}?token=${encodeURIComponent(trimmed)}`, {
-        replace: true,
-      });
+      navigate(
+        `${routes.page_set_password}?token=${encodeURIComponent(trimmed)}&email=${encodeURIComponent(trimmedEmail)}`,
+        {
+          replace: true,
+          state: { email: trimmedEmail },
+        }
+      );
     } catch (err) {
       setStatus({
         text: `${err.message} If your invite expired, ask your organization admin to resend it.`,
@@ -39,13 +45,28 @@ export default function FirstSignInPage() {
   return (
     <Layout
       title="First time signing in?"
-      subtitle="Enter the verification code from your invite email."
+      subtitle="Enter your email and the verification code from your invite email."
       links={[
         [routes.page_home, "Home"],
         [routes.page_signin, "Back to sign in"],
       ]}
     >
       <form onSubmit={handleSubmit}>
+        <label htmlFor="email">
+          Email
+          <input
+            id="email"
+            name="email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            maxLength={100}
+            autoComplete="username"
+            placeholder="you@company.com"
+          />
+        </label>
+
         <label htmlFor="code">
           Verification code
           <input

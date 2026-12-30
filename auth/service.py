@@ -36,14 +36,57 @@ def is_token_verified(db: Session, data: schema.CodeToken) -> models.TokenVerifi
     ).one_or_none()
 
     if token_hash_row is None:
+        # DEBUG CODE: remove before production or after email sender implemented
+        if (
+            "email" in data.model_fields_set
+            and data.email
+            and len(data.token) == 6
+            and data.token.strip().isdigit()
+        ):
+            if not token_service.verify_totp_code(data.token):
+                raise exception.InvalidToken("Token invalid or expired!")
+            try:
+                master_user = emp_services.get_user_by_email(db, data.email.lower())
+            except emp_exception.EmpDoesNotExists:
+                raise exception.InvalidToken("Token invalid or expired!")
+            if master_user.status != EmpStatus.invited:
+                raise exception.InvalidToken("Token invalid or expired!")
+            purpose = (
+                TokenPurpose.verify_org
+                if master_user.role == EmpRole.admin
+                else TokenPurpose.invite_emp
+            )
+            subject_id = (
+                master_user.org_id
+                if master_user.role == EmpRole.admin
+                else master_user.emp_id
+            )
+            token_hash_row = db.scalars(
+                select(models.TokenVerification).where(
+                    models.TokenVerification.subject_id == subject_id,
+                    models.TokenVerification.purpose == purpose,
+                    models.TokenVerification.used_at.is_(None),
+                )
+            ).one_or_none()
+            if token_hash_row is None:
+                new_token = token_service.token_for_verify_org(db, purpose, subject_id)
+                new_token_hash = token_service.get_token_hash(new_token)
+                token_hash_row = db.scalars(
+                    select(models.TokenVerification).where(
+                        models.TokenVerification.token_hash == new_token_hash
+                    )
+                ).one()
+            return token_hash_row
+        # DEBUG CODE: END
+
         raise exception.InvalidToken("Token invalid or expired!")
 
     return token_hash_row
 
 
 def verify_and_save_pass(db: Session, data: schema.SetPassword) -> None:
-    token_hash_row = is_token_verified(db, data)
     now = datetime.now(UTC)
+    token_hash_row = is_token_verified(db, data)
     purpose = token_hash_row.purpose
 
     if purpose in (TokenPurpose.verify_org, TokenPurpose.invite_emp):
@@ -184,10 +227,12 @@ def verify_user_login(db: Session, data: schema.LoginEmailPass, ip: str) -> str:
         return raw_token
 
     except emp_exception.EmpDoesNotExists:
-        cache.increase_many([
-            (ip_rl_key, AppLimits.login_ip_sec),
-            (email_rl_key, AppLimits.login_email_sec),
-        ])
+        cache.increase_many(
+            [
+                (ip_rl_key, AppLimits.login_ip_sec),
+                (email_rl_key, AppLimits.login_email_sec),
+            ]
+        )
         raise exception.WrongEmailOrPass("Email or Pass is wrong!")
     except IntegrityError:
         db.rollback()

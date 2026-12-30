@@ -30,7 +30,10 @@ export default function EmployerSetupPage() {
       });
       navigate(routes.page_set_password, {
         replace: true,
-        state: { flash: "Company set up. Check your email for the code." },
+        state: {
+          flash: "Company set up. Check your email for the code.",
+          email: registeredEmail.trim(),
+        },
       });
     } catch (err) {
       setStatus({ text: err.message, ok: false });

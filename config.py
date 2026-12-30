@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     s3_bucket: str
     routes: RouteSettings = RouteSettings()
 
+    # DEBUG LINE CODE: remove in production or when email service is implemented
+    totp_secret: str | None = None
+
     @property
     def is_dev(self) -> bool:
         return self.app_env == "development"

@@ -2,7 +2,10 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class CodeToken(BaseModel):
-    token: str = Field(max_length=43, min_length=43)
+    token: str = Field(max_length=43, min_length=6)
+
+    # DEBUG LINE CODE: remove in production or when email service is implemented
+    email: EmailStr | None = Field(default=None, max_length=100)
 
 
 class RegisteredEmail(BaseModel):
