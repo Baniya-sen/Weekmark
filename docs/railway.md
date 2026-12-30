@@ -31,6 +31,7 @@ Object storage stays on **Neon Object Storage** (external S3-compatible bucket).
 | `AWS_SECRET_ACCESS_KEY` | From Neon Storage credentials (no quotes) |
 | `AWS_REGION` | From Neon Storage credentials (no quotes) |
 | `S3_BUCKET` | From Neon Storage credentials (no quotes) |
+| `TOTP_SECRET` | Optional Base32 secret for temporary TOTP verification (no quotes) |
 
 ### `email-worker`
 
@@ -77,6 +78,21 @@ railway logs --service email-worker
 
 # Stop latest deployment of a single service (keeps service, vars, volume)
 railway down --service email-worker
+
+# Stop all services (stops RAM/CPU billing; idle volumes still bill minimally)
+railway down --service weekmark
+railway down --service email-worker
+railway down --service Postgres
+railway down --service Redis
+
+# Bring services back up without rebuilding/uploading code
+# (do NOT run `railway up` on Postgres or Redis)
+railway redeploy --service Postgres
+railway redeploy --service Redis
+railway redeploy --service weekmark
+railway redeploy --service email-worker
 ```
 
 Deploy order when schema/config changes affect both: `weekmark` first, then `email-worker`.
+
+To save credits automatically when idle instead of manually stopping/starting, enable **Serverless (App Sleeping)** on `weekmark` (**Settings → Deploy**).
