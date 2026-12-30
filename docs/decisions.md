@@ -235,11 +235,16 @@ Redis `INCR`+`EXPIRE` rate limits on `login` (`30/min` per IP, `5/5min` per lowe
 
 **Next To Do:**
 
-1. **Tasks & Timesheets — schema locked in `docs/schema-v2-timesheets.md`:**
-    - `clients` → `projects` (with Jira-style `key` + atomic `next_task_number`) → `project_members` → `tasks`
-      (`task_number` → `WM-42`, `parent_task_id`, `external_url`, `approval_status`: manager/admin instant-approved,
-      employee self-added `pending` and auto-approved on timesheet approval) → `timesheets` (locked forever once
-      `approved`, no reopen) → `timesheet_entries` (integer `minutes`) → `timesheet_audit_logs`.
-    - Ready to implement step-by-step (models/migration → endpoint contracts → frontend **Timesheets** & **Approvals** tabs).
+1. **Tasks, Timesheets & Reporting — 7-table schema locked in `docs/schema-v2-timesheets.md`:**
+    - `clients` → `projects` (Jira-style `key` + atomic `next_task_number`) → `tasks` (`WM-42`, `estimated_minutes`,
+      denormalized `logged_minutes`, `deadline`, `completed_at`, `external_url`, `approval_status`: manager/admin
+      instant-approved, employee self-added `pending` and auto-approved on timesheet approval) → `task_handoffs`
+      (immutable `from → to` ownership history + `minutes_spent_by_prev` snapshot + `reason`) → `timesheets` (locked
+      forever once `approved`, no reopen) → `timesheet_entries` (integer `minutes` + snapshotted `work_type` +
+      `org_id`/`emp_id` for fast reporting) → `timesheet_audit_logs`.
+    - Supports all manager reports: who works on what & how much, billable vs. non-billable, Jira-style estimate vs.
+      logged, task handoff chains, and objective over/under-performer metrics.
+    - Ready to implement step-by-step (models/migration → `clients` → `projects` → `tasks` & handoffs → `timesheets`
+      → approvals → manager reports).
 2. **Later cleanup:** Plug in a real email provider (Resend/Brevo after verifying a domain), remove the temporary TOTP
    debug path (or unset `TOTP_SECRET`), and restrict Neon Storage CORS origins.
