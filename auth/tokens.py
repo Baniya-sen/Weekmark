@@ -48,6 +48,7 @@ def token_for_verify_org(
     return token
 
 
+# DEBUG FUNC: delete after email service implemented or before production
 def verify_totp_code(otp: str) -> bool:
     secret = get_configs().totp_secret
     if not secret:
@@ -62,9 +63,7 @@ def verify_totp_code(otp: str) -> bool:
         offset = digest[-1] & 0x0F
         code_int = int.from_bytes(digest[offset : offset + 4], "big") & 0x7FFFFFFF
         totp = str(code_int % 1_000_000).zfill(6)
-        print(f"DEBUG stamp={stamp} expected={totp} got={otp!r}")
         if hmac.compare_digest(otp.strip(), totp):
-            print(f"DEBUG MATCHED stamp={stamp} expected={totp}")
             return True
 
     return False
