@@ -9,3 +9,4 @@ redis
 boto3
 alembic
 botocore
+uvicorn[standard]
