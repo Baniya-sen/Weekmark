@@ -214,9 +214,32 @@ Redis `INCR`+`EXPIRE` rate limits on `login` (`30/min` per IP, `5/5min` per lowe
 - **Shared client auth/profile cache (`frontend/src/authContext.jsx`, `App.jsx`, `HomePage.jsx`, `ProfilePage.jsx`):**
   Lifted `me` and `profile` into an in-memory `AuthProvider` above `<Routes>` (keeps `HttpOnly` `user_session` cookie opaque and small). Returning from `/profile` to `/` no longer flashes "Checking your session…", self-service edits/avatar uploads update the cache immediately, and `401`/sign-out clears it. `ProfilePage.jsx` now diffs against `initialForm`, sends only changed fields in `PATCH /account/profile`, and disables Save when nothing changed.
 
+## 2026-12-30 — Railway deployment, `Dockerfile`, and temporary TOTP verification
+
+**Completed:**
+
+- **Railway deployment (`Dockerfile`, `.dockerignore`, `docs/railway.md`):** Multi-stage Docker build (`node:20-slim`
+  for `frontend/dist`, `python:3.12-slim` for FastAPI). Deployed 4 services in **Southeast Asia (Singapore)**:
+  `weekmark` (`https://weekmark-production.up.railway.app/`), `email-worker` (`python -m jobs.worker`), `Postgres`, and
+  `Redis` (single node, private networking). Cold load dropped from ~2s (local → Singapore Neon) to ~500ms.
+- **Neon Object Storage CORS:** Confirmed Neon buckets allow `*` CORS by default (ready for browser presigned `PUT`
+  uploads from Railway; can restrict origins later via `put_bucket_cors`).
+- **Temporary RFC 6238 TOTP debug verification (`auth/tokens.py`, `auth/service.py`, `auth/schema.py`, `config.py`):**
+  Added env-gated (`TOTP_SECRET`) Base32 + SHA-1 + dynamic truncation TOTP verifier (compatible with Microsoft
+  Authenticator, checking `window - 1, 0, +1`). Only activates for `status == invited` when `token_hash_row is None`
+  and `email` + 6-digit code are provided; mints a missing `TokenVerification` row if `email-worker` hasn't run yet.
+  Normal 43-char email tokens are unaffected.
+- **Frontend onboarding update (`EmployerSetupPage.jsx`, `FirstSignInPage.jsx`, `SetPasswordPage.jsx`):** Carries
+  `email` forward to `/auth/set-password` (hides input when already known; shows input on direct visit/refresh) and
+  relaxes token input to `minLength=6`. Rebuilt `frontend/dist/`.
+
 **Next To Do:**
 
-1. **Timesheets & Tasks:**
-    - **Tasks:** track time spent per employee per task, approver, and status.
-    - **Timesheets:** weekly hours (`Mon–Fri`) linked to tasks, submitted for manager/admin approval; wire the
-      **Timesheets** and **Approvals** tabs.
+1. **Tasks & Timesheets — schema locked in `docs/schema-v2-timesheets.md`:**
+    - `clients` → `projects` (with Jira-style `key` + atomic `next_task_number`) → `project_members` → `tasks`
+      (`task_number` → `WM-42`, `parent_task_id`, `external_url`, `approval_status`: manager/admin instant-approved,
+      employee self-added `pending` and auto-approved on timesheet approval) → `timesheets` (locked forever once
+      `approved`, no reopen) → `timesheet_entries` (integer `minutes`) → `timesheet_audit_logs`.
+    - Ready to implement step-by-step (models/migration → endpoint contracts → frontend **Timesheets** & **Approvals** tabs).
+2. **Later cleanup:** Plug in a real email provider (Resend/Brevo after verifying a domain), remove the temporary TOTP
+   debug path (or unset `TOTP_SECRET`), and restrict Neon Storage CORS origins.
